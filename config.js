@@ -4,5 +4,5 @@ window.CLUEDO_CONFIG = {
   // Enlace del Worker de Cloudflare (ver worker/README.md), terminado en /api/chat.
   // Ejemplo: "https://cluedo-chat-proxy.tu-subdominio.workers.dev/api/chat"
   // Si lo dejas vacío, cada jugador puede pegarlo en el botón "IA" de la web.
-  aiEndpoint: ""
+  aiEndpoint: "https://cluedo-chat-proxy.tempcheck-app.workers.dev/api/chat"
 };
