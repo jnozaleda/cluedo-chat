@@ -52,7 +52,11 @@ button {
 .app {
   max-width: 1480px;
   margin: 0 auto;
-  min-height: 100vh;
+  /* La app ocupa justo el alto de la ventana: solo los mensajes hacen scroll,
+     la cabecera queda arriba y la caja de respuesta abajo. */
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   display: grid;
   grid-template-columns: 280px minmax(0, 1fr) 320px;
   background: var(--paper);
@@ -66,6 +70,8 @@ button {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .sidebar-top {
@@ -215,12 +221,15 @@ button {
 /* Chat */
 .chat {
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   background: var(--paper);
 }
 
 .chat-header {
+  flex-shrink: 0;
   padding: 20px 28px;
   border-bottom: 1px solid var(--line);
   display: flex;
@@ -342,7 +351,9 @@ button {
 /* Messages */
 .chat-body {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 24px 28px 16px;
   background:
     radial-gradient(circle at 1px 1px, rgba(30, 29, 27, 0.012) 1px, transparent 1px),
@@ -530,9 +541,10 @@ button {
 
 /* Composer */
 .composer {
+  flex-shrink: 0;
   border-top: 1px solid var(--line);
   background: #fbf9f6;
-  padding: 16px 28px 24px;
+  padding: 16px 28px calc(24px + env(safe-area-inset-bottom));
 }
 
 .composer-inner {
@@ -799,7 +811,6 @@ button {
 @media (max-width: 900px) {
   .app {
     grid-template-columns: 1fr;
-    min-height: 100svh;
   }
   .sidebar {
     display: none;
@@ -817,7 +828,7 @@ button {
     padding: 18px 16px 12px;
   }
   .composer {
-    padding: 14px 16px 20px;
+    padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
   }
   .message {
     max-width: 92%;
@@ -1019,10 +1030,94 @@ button {
 }
 
 @media (max-width: 560px) {
+  /* Cabecera compacta en una sola línea */
+  .chat-header {
+    padding: 10px 14px;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
+  .chat-avatar,
+  .chat-subtitle,
+  .speed-label {
+    display: none;
+  }
+  .chat-header-left {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .chat-title-wrap {
+    min-width: 0;
+  }
+  .chat-title {
+    font-size: 22px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chat-header-right {
+    width: auto;
+    gap: 4px;
+    justify-content: flex-end;
+  }
+  .speed-control {
+    flex: 0 1 auto;
+  }
+  .speed-select {
+    width: auto;
+    min-width: 0;
+    padding: 7px 26px 7px 10px;
+    background-position: right 8px center;
+    font-size: 12px;
+  }
+  .btn-ghost {
+    padding: 7px 8px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  /* Zona de respuesta compacta */
+  .composer {
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  }
+  .choices {
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .choice-btn {
+    padding: 9px 12px;
+  }
   .ask {
-    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 6px;
   }
   .ask-target {
-    flex: 1 1 100%;
+    flex: 0 0 auto;
+    max-width: 34%;
+    padding: 10px 8px;
+  }
+  .ask-input {
+    padding: 10px 12px;
+  }
+  .ask-send {
+    padding: 10px 12px;
+  }
+  .composer-input-fake {
+    display: none;
+  }
+}
+
+@media (max-width: 400px) {
+  .ai-btn-extra {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .speed-control {
+    display: none;
+  }
+  .chat-title {
+    font-size: 20px;
   }
 }

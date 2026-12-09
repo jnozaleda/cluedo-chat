@@ -460,7 +460,7 @@
   function renderAiButton() {
     const on = aiEnabled();
     aiBtn.classList.toggle("on", on);
-    aiBtnText.textContent = on ? "IA activa" : "IA";
+    aiBtnText.innerHTML = on ? 'IA<span class="ai-btn-extra"> activa</span>' : "IA";
   }
 
   function populateAskTargets() {
@@ -469,7 +469,7 @@
       if (id === "yo") return;
       const opt = document.createElement("option");
       opt.value = id;
-      opt.textContent = c.name;
+      opt.textContent = c.name.replace(/^Detective\s+/, "");
       askTarget.appendChild(opt);
     });
   }
