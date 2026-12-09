@@ -1,6 +1,7 @@
 name = "cluedo-chat-proxy"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
 
 # The ANTHROPIC_API_KEY is stored as a secret (not here). See README.
 # After deploy, optionally restrict who can call the worker:

@@ -1,20 +1,30 @@
 /**
- * Cloudflare Worker proxy for the Cluedo chat demo.
- * - Keeps the Anthropic API key server-side (secret).
- * - Exposes a small /api/chat endpoint the GitHub Pages frontend can call.
- * - Optional: ACCESS_PASSWORD (simple shared password) and ALLOWED_ORIGIN.
+ * Proxy de Cloudflare Worker para Cluedo Chat (modo IA).
  *
- * Secrets (set with `wrangler secret put ...`, never in code):
- *   ANTHROPIC_API_KEY  (required)
- *   ACCESS_PASSWORD    (optional) shared password; client sends x-access-password
- *   ALLOWED_ORIGIN     (optional) exact origin allowed, e.g. https://you.github.io
+ * - Guarda la clave de Claude en el servidor (secreto ANTHROPIC_API_KEY).
+ * - Expone POST /api/chat: la web manda "a qué personaje le pregunto, qué le
+ *   pregunto, por dónde va la historia y el chat hasta ahora" y recibe la
+ *   respuesta del personaje.
+ * - El prompt del caso vive aquí (src/stories/), no en la web: el proxy solo
+ *   sirve para jugar, no como acceso general a Claude.
+ *
+ * Secretos (se ponen con `wrangler secret put ...`, nunca en el código):
+ *   ANTHROPIC_API_KEY  (obligatorio)
+ *   ACCESS_PASSWORD    (opcional) contraseña compartida; la web la manda en x-access-password
+ *   ALLOWED_ORIGIN     (opcional) origen permitido exacto, p. ej. https://usuario.github.io
  */
 
-const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
-const ANTHROPIC_VERSION = "2023-06-01";
-const DEFAULT_MODEL = "claude-sonnet-4-5-20250929";
-const MAX_BODY_BYTES = 60_000;
-const MAX_MESSAGES = 40;
+import Anthropic from "@anthropic-ai/sdk";
+import { STORY as EL_FARO } from "./stories/el-faro.js";
+
+const MODEL = "claude-haiku-5-5";
+const MAX_TOKENS = 2000; // incluye el "pensamiento" del modelo; la respuesta visible es corta
+const MAX_BODY_BYTES = 40_000;
+const MAX_QUESTION_CHARS = 500;
+const MAX_TRANSCRIPT_ENTRIES = 40;
+const MAX_ENTRY_CHARS = 600;
+
+const STORIES = { [EL_FARO.id]: EL_FARO };
 
 export default {
   async fetch(request, env) {
@@ -28,124 +38,155 @@ export default {
     const url = new URL(request.url);
 
     if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/health")) {
-      return json({ ok: true, service: "cluedo-chat-proxy" }, 200, cors);
+      return json({ ok: true, service: "cluedo-chat-proxy", model: MODEL }, 200, cors);
     }
 
     if (url.pathname !== "/api/chat") {
-      return json({ error: "Not found" }, 404, cors);
+      return json({ error: "No encontrado" }, 404, cors);
     }
-
     if (request.method !== "POST") {
-      return json({ error: "Method not allowed" }, 405, cors);
+      return json({ error: "Método no permitido" }, 405, cors);
     }
-
     if (env.ALLOWED_ORIGIN && origin && origin !== env.ALLOWED_ORIGIN) {
-      return json({ error: "Origin not allowed" }, 403, cors);
+      return json({ error: "Origen no permitido" }, 403, cors);
     }
-
     if (env.ACCESS_PASSWORD) {
       const given = request.headers.get("x-access-password") || "";
       if (given !== env.ACCESS_PASSWORD) {
-        return json({ error: "Unauthorized" }, 401, cors);
+        return json({ error: "Contraseña incorrecta" }, 401, cors);
       }
     }
-
     if (!env.ANTHROPIC_API_KEY) {
-      return json({ error: "Server misconfigured: missing ANTHROPIC_API_KEY" }, 500, cors);
+      return json({ error: "Falta configurar ANTHROPIC_API_KEY en el Worker" }, 500, cors);
     }
 
+    // --- Leer y validar la petición ---
     let body;
     try {
       const raw = await request.text();
       if (raw.length > MAX_BODY_BYTES) {
-        return json({ error: "Request too large" }, 413, cors);
+        return json({ error: "Petición demasiado grande" }, 413, cors);
       }
       body = JSON.parse(raw);
     } catch {
-      return json({ error: "Invalid JSON body" }, 400, cors);
+      return json({ error: "JSON no válido" }, 400, cors);
     }
 
-    const messages = Array.isArray(body?.messages) ? body.messages : null;
-    const system = typeof body?.system === "string" ? body.system : "";
-    if (!messages || messages.length === 0) {
-      return json({ error: "Missing messages[]" }, 400, cors);
+    const story = STORIES[body?.story];
+    if (!story) {
+      return json({ error: "Caso desconocido" }, 400, cors);
     }
-    if (messages.length > MAX_MESSAGES) {
-      return json({ error: "Too many messages" }, 400, cors);
+    const character = body?.character;
+    if (!story.characterIds.includes(character)) {
+      return json({ error: "Personaje desconocido" }, 400, cors);
     }
+    const question = typeof body?.question === "string" ? body.question.trim() : "";
+    if (!question) {
+      return json({ error: "Falta la pregunta" }, 400, cors);
+    }
+    if (question.length > MAX_QUESTION_CHARS) {
+      return json({ error: `La pregunta no puede pasar de ${MAX_QUESTION_CHARS} caracteres` }, 400, cors);
+    }
+    const stage = typeof body?.stage === "string" ? body.stage : "";
+    const transcript = cleanTranscript(body?.transcript, story);
 
-    // Allow only simple text messages to keep the proxy narrow.
-    const safeMessages = [];
-    for (const m of messages) {
-      if (!m || (m.role !== "user" && m.role !== "assistant")) continue;
-      if (typeof m.content !== "string" || !m.content.trim()) continue;
-      safeMessages.push({ role: m.role, content: m.content.slice(0, 4000) });
-    }
-    if (safeMessages.length === 0) {
-      return json({ error: "No valid messages" }, 400, cors);
-    }
+    // --- Montar el prompt ---
+    const phase = story.phaseFor(stage);
+    const name = story.characterName(character);
+    const system = story.systemPrompt(character, phase);
+    const userContent = [
+      "Chat del grupo hasta ahora (del más antiguo al más reciente):",
+      transcript || "(todavía no hay mensajes)",
+      "",
+      `Nuevo mensaje de Tú, dirigido a ${name}:`,
+      `«${question}»`,
+      "",
+      `Escribe solo la respuesta de ${name} en el chat.`,
+    ].join("\n");
 
-    const payload = {
-      model: typeof body?.model === "string" ? body.model : DEFAULT_MODEL,
-      max_tokens: clampInt(body?.max_tokens, 64, 1024, 700),
-      temperature: clampNum(body?.temperature, 0, 1, 0.7),
-      system,
-      messages: safeMessages,
-    };
-
-    let upstream;
+    // --- Llamar a Claude ---
+    const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 1 });
+    let response;
     try {
-      upstream = await fetch(ANTHROPIC_URL, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-api-key": env.ANTHROPIC_API_KEY,
-          "anthropic-version": ANTHROPIC_VERSION,
-        },
-        body: JSON.stringify(payload),
+      response = await client.messages.create({
+        model: MODEL,
+        max_tokens: MAX_TOKENS,
+        // Charla corta: esfuerzo bajo = más rápido y barato.
+        output_config: { effort: "low" },
+        // El prompt de cada personaje/fase no cambia: se cachea y sale más barato.
+        system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+        messages: [{ role: "user", content: userContent }],
       });
-    } catch (err) {
-      return json({ error: "Upstream request failed" }, 502, cors);
+    } catch (error) {
+      return json(...upstreamError(error), cors);
     }
 
-    const text = await upstream.text();
-    let data;
-    try {
-      data = JSON.parse(text);
-    } catch {
-      return json({ error: "Invalid upstream response" }, 502, cors);
+    if (response.stop_reason === "refusal") {
+      return json({ character, text: null, refused: true }, 200, cors);
     }
 
-    if (!upstream.ok) {
-      return json(
-        {
-          error: "Anthropic error",
-          status: upstream.status,
-          message: data?.error?.message || "Request failed",
-        },
-        upstream.status,
-        cors,
-      );
-    }
-
-    const content = Array.isArray(data.content)
-      ? data.content
-          .filter((b) => b && b.type === "text" && typeof b.text === "string")
-          .map((b) => b.text)
-          .join("\n")
-      : "";
-
-    return json(
-      {
-        content,
-        stop_reason: data.stop_reason || null,
-        usage: data.usage || null,
-      },
-      200,
-      cors,
+    const text = cleanReply(
+      response.content
+        .filter((b) => b.type === "text")
+        .map((b) => b.text)
+        .join("\n"),
+      name,
     );
+    if (!text) {
+      return json({ character, text: null, refused: true }, 200, cors);
+    }
+
+    return json({ character, text, phase, usage: response.usage }, 200, cors);
   },
 };
+
+/** Convierte el historial que manda la web en texto, con límites de tamaño. */
+function cleanTranscript(raw, story) {
+  if (!Array.isArray(raw)) return "";
+  return raw
+    .slice(-MAX_TRANSCRIPT_ENTRIES)
+    .filter((m) => m && typeof m.text === "string" && m.text.trim())
+    // Solo remitentes conocidos (o avisos del sistema del propio juego).
+    .filter((m) => m.from === "sistema" || story.names[m.from])
+    .map((m) => {
+      const who = m.from === "sistema" ? "Aviso del juego" : story.names[m.from];
+      return `[${who}] ${m.text.trim().slice(0, MAX_ENTRY_CHARS)}`;
+    })
+    .join("\n");
+}
+
+/** Quita "Hugo:" o comillas si el modelo las añade, y recorta lo excesivo. */
+function cleanReply(text, name) {
+  let t = (text || "").trim();
+  const prefixes = [`${name}:`, `[${name}]`, `**${name}:**`];
+  for (const p of prefixes) {
+    if (t.startsWith(p)) t = t.slice(p.length).trim();
+  }
+  if ((t.startsWith("«") && t.endsWith("»")) || (t.startsWith('"') && t.endsWith('"'))) {
+    t = t.slice(1, -1).trim();
+  }
+  return t.slice(0, 1200);
+}
+
+/** Traduce los errores del SDK a [cuerpo, estado] para la web. */
+function upstreamError(error) {
+  if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
+    return [{ error: "La clave de Claude del Worker no es válida o no tiene permiso" }, 500];
+  }
+  if (error instanceof Anthropic.RateLimitError) {
+    return [{ error: "Demasiadas peticiones a Claude. Prueba en un momento." }, 429];
+  }
+  if (error instanceof Anthropic.BadRequestError) {
+    return [{ error: "Claude rechazó la petición", message: error.message }, 502];
+  }
+  if (error instanceof Anthropic.APIConnectionError) {
+    return [{ error: "No se pudo conectar con Claude" }, 502];
+  }
+  if (error instanceof Anthropic.APIError) {
+    return [{ error: "Error de Claude", status: error.status ?? null }, 502];
+  }
+  return [{ error: "Error inesperado en el Worker" }, 500];
+}
 
 function corsHeaders(origin, env) {
   const allowOrigin =
@@ -161,22 +202,10 @@ function corsHeaders(origin, env) {
     "access-control-max-age": "86400",
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
-    "vary": "Origin",
+    vary: "Origin",
   };
 }
 
 function json(obj, status, headers) {
   return new Response(JSON.stringify(obj), { status, headers });
-}
-
-function clampInt(v, min, max, def) {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return def;
-  return Math.max(min, Math.min(max, Math.round(n)));
-}
-
-function clampNum(v, min, max, def) {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return def;
-  return Math.max(min, Math.min(max, n));
 }

@@ -75,6 +75,10 @@
                 <option value="instant">Instantáneo</option>
               </select>
             </label>
+            <button class="btn-ghost ai-btn" id="aiBtn" type="button" title="Configurar el modo IA">
+              <span class="ai-dot" aria-hidden="true"></span>
+              <span id="aiBtnText">IA</span>
+            </button>
             <button class="btn-ghost" id="restartBtn" type="button" title="Reiniciar caso">
               Reiniciar
             </button>
@@ -95,6 +99,21 @@
         <footer class="composer" id="composer">
           <div class="composer-inner">
             <div class="choices" id="choices"></div>
+            <form class="ask" id="askForm" hidden>
+              <label class="visually-hidden" for="askTarget">Preguntar a</label>
+              <select class="ask-target" id="askTarget"></select>
+              <label class="visually-hidden" for="askInput">Tu pregunta</label>
+              <input
+                class="ask-input"
+                id="askInput"
+                type="text"
+                maxlength="500"
+                autocomplete="off"
+                placeholder="O escribe tu propia pregunta…"
+              />
+              <button class="ask-send" id="askSend" type="submit">Enviar</button>
+            </form>
+            <p class="ask-error" id="askError" hidden></p>
             <div class="composer-row">
               <div class="composer-input-fake" id="composerHint">
                 Elige una respuesta para continuar…
@@ -171,6 +190,31 @@
       </aside>
     </div>
 
+    <dialog class="ai-dialog" id="aiDialog">
+      <form method="dialog" class="ai-dialog-inner" id="aiDialogForm">
+        <h2 class="ai-dialog-title">Modo IA</h2>
+        <p class="ai-dialog-text">
+          Con el modo IA puedes escribir preguntas libres a los personajes y
+          te responden en su papel (con Claude). El guion sigue igual.
+        </p>
+        <label class="ai-field">
+          <span>Enlace del Worker</span>
+          <input id="aiEndpoint" type="url" placeholder="https://….workers.dev/api/chat" autocomplete="off" />
+        </label>
+        <label class="ai-field">
+          <span>Contraseña</span>
+          <input id="aiPassword" type="password" autocomplete="off" />
+        </label>
+        <p class="ai-dialog-status" id="aiDialogStatus"></p>
+        <div class="ai-dialog-actions">
+          <button class="btn-ghost" type="button" id="aiTest">Probar conexión</button>
+          <button class="btn-ghost" type="button" id="aiOff">Desactivar</button>
+          <button class="ask-send" type="submit" id="aiSave">Guardar</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script src="./config.js"></script>
     <script src="./stories/el-faro.js"></script>
     <script src="./app.js"></script>
   </body>

@@ -11,5 +11,9 @@
   },
   "devDependencies": {
     "wrangler": "^4.0.0"
-  }
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0"
+  },
+  "type": "module"
 }

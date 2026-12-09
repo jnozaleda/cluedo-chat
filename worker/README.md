@@ -1,79 +1,90 @@
-# Proxy Cloudflare (para Claude) — Cluedo Chat
+# Intermediario para Claude (Cloudflare Worker) — Cluedo Chat
 
-Este Worker guarda tu `ANTHROPIC_API_KEY` como secreto y expone `POST /api/chat` para que el frontend (GitHub Pages) pueda usar Claude **sin que tus amigos vean el token**.
+## Para qué sirve
 
-## Requisitos
-- Node.js instalado
-- Cuenta de Cloudflare (ya la tienes)
+La web está en GitHub Pages, y **todo lo que hay ahí lo puede ver cualquiera**. Si la clave de Claude estuviera en la web, cualquiera podría copiarla y gastar tu crédito.
 
-## Paso a paso (terminal)
+Por eso hay un intermediario:
 
-1. Entra en la carpeta y instala dependencias:
+```
+Web (GitHub Pages)  →  Este Worker (Cloudflare)  →  Claude
+  no tiene la clave       guarda la clave en secreto
+```
+
+- La web le manda al Worker: "el jugador pregunta esto a Hugo, vamos por tal punto del caso".
+- El Worker monta las instrucciones del personaje (están en `src/stories/el-faro.js`), añade la clave y pregunta a Claude.
+- Claude responde en el papel del personaje y la respuesta vuelve a la web.
+
+Como las instrucciones del caso viven aquí y no en la web, **el Worker solo sirve para jugar**. Nadie puede usarlo como acceso general a Claude con tu clave.
+
+Modelo: **Claude Haiku 5.5** (`claude-haiku-5-5`). Es el más barato y rápido. Una pregunta cuesta una fracción de céntimo. Para cambiarlo, edita `MODEL` en `src/index.js`.
+
+## Qué necesitas
+
+- Node.js instalado en tu ordenador.
+- Una cuenta de Cloudflare (gratis).
+- Una clave de API de Claude: créala en https://platform.claude.com, en **Settings → API Keys**. Recomendado: pon un **límite de gasto** en la misma consola.
+
+## Paso a paso (en tu terminal, una sola vez)
+
+1. Entra en la carpeta e instala lo necesario:
 
 ```bash
 cd worker
 npm install
 ```
 
-2. Inicia sesión en Cloudflare (abre el navegador una vez):
+2. Inicia sesión en Cloudflare (abre el navegador):
 
 ```bash
 npx wrangler login
 ```
 
-3. Sube tu token de Claude como **secreto** (NO lo pegues en archivos ni en el chat):
+3. Guarda la clave de Claude como **secreto**. Te la pedirá en la terminal: pégala ahí. **Nunca la pegues en archivos, en el repo ni en un chat.**
 
 ```bash
 npx wrangler secret put ANTHROPIC_API_KEY
 ```
-Te pedirá el valor: pégalo ahí en la terminal cuando lo pida. Queda guardado en Cloudflare, no en el repo.
 
-4. (Recomendado) Pon una contraseña para que no lo use cualquiera:
+4. Pon una contraseña, para que solo jueguen con IA quienes tú quieras:
 
 ```bash
 npx wrangler secret put ACCESS_PASSWORD
 ```
-Elige una contraseña (por ejemplo `faros-2026`). Quien use la web tendrá que escribirla.
 
-5. (Recomendado cuando tengas la URL de Pages) Restringe el origen:
+5. Limita el Worker a tu web de GitHub Pages. Cuando te lo pida, escribe `https://jnozaleda.github.io` (sin barra al final):
 
 ```bash
 npx wrangler secret put ALLOWED_ORIGIN
 ```
-Valor ejemplo: `https://TU-USUARIO.github.io` (o la URL exacta de tu Pages).
 
-6. Despliega:
+6. Publícalo:
 
 ```bash
 npx wrangler deploy
 ```
 
-Al final te dará una URL tipo:
-`https://cluedo-chat-proxy.<tu-subdominio>.workers.dev`
+Al final te dará una dirección como `https://cluedo-chat-proxy.TU-SUBDOMINIO.workers.dev`.
 
-## Probarlo
+## Conectar la web
 
-Health check:
+Tienes dos opciones:
+
+- **Para todos a la vez (recomendado):** en `config.js`, en la raíz del repo, pon
+  `aiEndpoint: "https://cluedo-chat-proxy.TU-SUBDOMINIO.workers.dev/api/chat"`.
+  Esa dirección no es secreta. Cada jugador solo tendrá que escribir la contraseña en el botón **IA**.
+- **Solo en tu navegador:** en la web, pulsa **IA**, pega la dirección (acabada en `/api/chat`) y la contraseña.
+
+## Comprobar que funciona
+
 ```bash
 curl https://TU-WORKER.workers.dev/health
 ```
 
-Prueba de chat (sustituye la URL y la contraseña):
-```bash
-curl -X POST https://TU-WORKER.workers.dev/api/chat \
-  -H 'content-type: application/json' \
-  -H 'x-access-password: TU_PASSWORD' \
-  -d '{"system":"Responde en una frase.","messages":[{"role":"user","content":"Di hola"}]}'
-```
+Debe responder `{"ok":true,...}`. También puedes usar el botón **Probar conexión** del diálogo IA.
 
-## Conectar el frontend
-En la web, configura:
-- **Endpoint**: `https://TU-WORKER.workers.dev/api/chat`
-- **Contraseña**: la que pusiste en `ACCESS_PASSWORD`
+## Seguridad y coste
 
-(El frontend guardará esto en `localStorage` del navegador; el token NUNCA va en el frontend.)
-
-## Notas de seguridad / coste
-- El token solo vive en Cloudflare como secreto.
-- Como el link se comparte, cualquiera que conozca la contraseña consumirá tu crédito de Claude. Pon contraseña y, si puedes, `ALLOWED_ORIGIN` y límites.
-- Puedes rotar el token cuando quieras repitiendo el paso 3.
+- La clave solo existe en Cloudflare, como secreto. Puedes cambiarla cuando quieras repitiendo el paso 3.
+- Quien tenga la contraseña gasta tu crédito, a precio de Haiku y con preguntas de 500 caracteres como máximo. Si la contraseña se filtra, cámbiala con el paso 4.
+- Cada respuesta devuelve `usage` (tokens usados), por si quieres vigilar el gasto.

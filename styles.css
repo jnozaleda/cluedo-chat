@@ -856,3 +856,173 @@ button {
     scroll-behavior: auto !important;
   }
 }
+
+/* Modo IA */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.ai-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #c4beb7;
+}
+
+.ai-btn.on {
+  color: var(--accent);
+}
+
+.ai-btn.on .ai-dot {
+  background: #7a9a6a;
+  box-shadow: 0 0 0 4px rgba(122, 154, 106, 0.12);
+}
+
+.choices.busy {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.ask {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.ask[hidden] {
+  display: none;
+}
+
+.ask-target,
+.ask-input,
+.ai-field input {
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #ffffff;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.ask-target {
+  flex: 0 0 auto;
+}
+
+.ask-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.ask-target:focus,
+.ask-input:focus,
+.ai-field input:focus,
+.ask-send:focus-visible {
+  outline: 2px solid rgba(47, 95, 90, 0.2);
+  outline-offset: 2px;
+  border-color: #8fa9a5;
+}
+
+.ask-send {
+  padding: 11px 18px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--accent);
+  color: #ffffff;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background-color var(--transition);
+}
+
+.ask-send:hover {
+  background: #244b47;
+}
+
+.ask-send:disabled,
+.ask-input:disabled,
+.ask-target:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.ask-error {
+  margin: -6px 0 12px;
+  font-size: 13px;
+  color: var(--danger);
+}
+
+.ai-dialog {
+  width: min(460px, calc(100vw - 32px));
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #fbf9f6;
+  color: var(--ink);
+  box-shadow: 0 20px 60px rgba(30, 29, 27, 0.18);
+}
+
+.ai-dialog::backdrop {
+  background: rgba(30, 29, 27, 0.25);
+}
+
+.ai-dialog-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px;
+}
+
+.ai-dialog-title {
+  margin: 0;
+  font-family: "Instrument Serif", Georgia, serif;
+  font-size: 28px;
+  font-weight: 400;
+}
+
+.ai-dialog-text,
+.ai-dialog-status {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+.ai-dialog-status:empty {
+  display: none;
+}
+
+.ai-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.ai-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 560px) {
+  .ask {
+    flex-wrap: wrap;
+  }
+  .ask-target {
+    flex: 1 1 100%;
+  }
+}

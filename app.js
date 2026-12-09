@@ -17,6 +17,20 @@
   const restartBtn = document.getElementById("restartBtn");
   const chatBody = document.getElementById("chatBody");
   const chatSubtitle = document.getElementById("chatSubtitle");
+  const askForm = document.getElementById("askForm");
+  const askTarget = document.getElementById("askTarget");
+  const askInput = document.getElementById("askInput");
+  const askSend = document.getElementById("askSend");
+  const askError = document.getElementById("askError");
+  const aiBtn = document.getElementById("aiBtn");
+  const aiBtnText = document.getElementById("aiBtnText");
+  const aiDialog = document.getElementById("aiDialog");
+  const aiDialogForm = document.getElementById("aiDialogForm");
+  const aiEndpointInput = document.getElementById("aiEndpoint");
+  const aiPasswordInput = document.getElementById("aiPassword");
+  const aiDialogStatus = document.getElementById("aiDialogStatus");
+  const aiTestBtn = document.getElementById("aiTest");
+  const aiOffBtn = document.getElementById("aiOff");
 
   const STORAGE_KEY = "cluedo-chat-v1";
   const SPEEDS = {
@@ -25,9 +39,17 @@
     instant: { factor: 0, minDelay: 0, typingMs: 0 }
   };
 
+  // Ajustes del modo IA: se guardan aparte para que "Reiniciar" no los borre.
+  const AI_STORAGE_KEY = "cluedo-chat-ai";
+  const AI_TIMEOUT_MS = 30000;
+  const CONFIG = window.CLUEDO_CONFIG || {};
+
   let state = loadState();
   let timers = [];
   let playing = false;
+  let ai = loadAi();
+  let aiBusy = false;
+  let aiController = null;
 
   function defaultState() {
     return {
@@ -201,13 +223,16 @@
     if (!visible) {
       choicesEl.innerHTML = "";
       composerHintEl.textContent = "Espera un momento…";
+      updateAskRow(false);
       return;
     }
   }
 
   function renderChoices(node) {
     choicesEl.innerHTML = "";
-    if (!node || !node.choices || !node.choices.length) {
+    const hasChoices = !!(node && node.choices && node.choices.length);
+    updateAskRow(hasChoices && !state.finished);
+    if (!hasChoices) {
       if (state.finished) {
         composerHintEl.textContent = "Caso cerrado. Puedes reiniciarlo para probar otro ritmo.";
         const btn = document.createElement("button");
@@ -220,7 +245,9 @@
       return;
     }
 
-    composerHintEl.textContent = "Elige una respuesta para continuar…";
+    composerHintEl.textContent = aiEnabled()
+      ? "Elige una respuesta o pregunta lo que quieras…"
+      : "Elige una respuesta para continuar…";
     node.choices.forEach((choice, index) => {
       const btn = document.createElement("button");
       btn.className = "choice-btn" + (index > 1 ? " secondary" : "");
@@ -305,7 +332,7 @@
   }
 
   function handleChoice(choice) {
-    if (playing) return;
+    if (playing || aiBusy) return;
     const node = story.nodes[state.nodeId];
     if (!node) return;
 
@@ -317,6 +344,7 @@
 
     choicesEl.innerHTML = "";
     composerHintEl.textContent = "Espera un momento…";
+    updateAskRow(false);
     caseBadgeEl.textContent = "";
     caseBadgeEl.classList.add("hidden");
 
@@ -331,6 +359,7 @@
   function restart() {
     clearTimers();
     playing = false;
+    if (aiController) aiController.abort();
     state = defaultState();
     state.speed = speedSelect.value || "fast";
     saveState();
@@ -394,6 +423,227 @@
     // no-op; ending system message is already in history
     return node;
   }
+
+
+  // ---------------------------------------------------------------------
+  // Modo IA: preguntas libres a los personajes (Claude, vía el Worker).
+  // La web NUNCA tiene la clave de Claude: solo el enlace del Worker y,
+  // si hay, la contraseña compartida.
+  // ---------------------------------------------------------------------
+
+  function loadAi() {
+    let saved = {};
+    try {
+      saved = JSON.parse(localStorage.getItem(AI_STORAGE_KEY) || "{}") || {};
+    } catch {
+      saved = {};
+    }
+    return {
+      endpoint: typeof saved.endpoint === "string" ? saved.endpoint : (CONFIG.aiEndpoint || ""),
+      password: typeof saved.password === "string" ? saved.password : "",
+      off: !!saved.off
+    };
+  }
+
+  function saveAi() {
+    try {
+      localStorage.setItem(AI_STORAGE_KEY, JSON.stringify(ai));
+    } catch {
+      // ignore
+    }
+  }
+
+  function aiEnabled() {
+    return !ai.off && /^https?:\/\//.test(ai.endpoint || "");
+  }
+
+  function renderAiButton() {
+    const on = aiEnabled();
+    aiBtn.classList.toggle("on", on);
+    aiBtnText.textContent = on ? "IA activa" : "IA";
+  }
+
+  function populateAskTargets() {
+    askTarget.innerHTML = "";
+    Object.entries(story.characters).forEach(([id, c]) => {
+      if (id === "yo") return;
+      const opt = document.createElement("option");
+      opt.value = id;
+      opt.textContent = c.name;
+      askTarget.appendChild(opt);
+    });
+  }
+
+  function setAskError(text) {
+    askError.textContent = text || "";
+    askError.hidden = !text;
+  }
+
+  // Muestra la caja de pregunta libre solo cuando el juego espera tu respuesta.
+  function updateAskRow(waitingForUser) {
+    const show = aiEnabled() && waitingForUser;
+    askForm.hidden = !show;
+    if (!show) setAskError("");
+    askInput.disabled = aiBusy;
+    askTarget.disabled = aiBusy;
+    askSend.disabled = aiBusy;
+    choicesEl.classList.toggle("busy", aiBusy);
+    if (show && !aiBusy) {
+      composerHintEl.textContent = "Elige una respuesta o pregunta lo que quieras…";
+    }
+  }
+
+  function isWaitingForUser() {
+    const node = story.nodes[state.nodeId];
+    return !!(
+      !playing &&
+      !state.finished &&
+      node &&
+      node.choices &&
+      node.choices.length &&
+      state.msgIndex >= (node.messages || []).length
+    );
+  }
+
+  function transcriptForAi() {
+    return state.history.slice(-40).map((e) =>
+      e.type === "system" ? { from: "sistema", text: e.text } : { from: e.from, text: e.text }
+    );
+  }
+
+  async function askCharacter(event) {
+    event.preventDefault();
+    if (aiBusy || playing || !aiEnabled()) return;
+    const question = askInput.value.trim();
+    if (!question) return;
+    const characterId = askTarget.value;
+    const char = story.characters[characterId];
+    if (!char) return;
+
+    setAskError("");
+    const transcript = transcriptForAi(); // el chat ANTES de tu pregunta
+    pushMessage({ from: "yo", text: `@${char.name} ${question}`, ts: state.clock + 30 * 1000 });
+    askInput.value = "";
+
+    aiBusy = true;
+    updateAskRow(true);
+    setStatus(`${char.name} está en línea`, true);
+    showTyping(char.name);
+    composerHintEl.textContent = `Esperando a ${char.name}…`;
+
+    aiController = new AbortController();
+    const timeout = setTimeout(() => aiController && aiController.abort(), AI_TIMEOUT_MS);
+    let failed = "";
+    try {
+      const headers = { "content-type": "application/json" };
+      if (ai.password) headers["x-access-password"] = ai.password;
+      const res = await fetch(ai.endpoint, {
+        method: "POST",
+        headers,
+        signal: aiController.signal,
+        body: JSON.stringify({
+          story: story.id,
+          character: characterId,
+          stage: state.nodeId,
+          question,
+          transcript
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        failed =
+          res.status === 401
+            ? "Contraseña incorrecta. Revísala en el botón «IA»."
+            : data.error || `El Worker respondió con un error (${res.status}).`;
+      } else if (data.refused || !data.text) {
+        addSystem(`${char.name} no ha contestado a eso.`);
+      } else {
+        pushMessage({ from: characterId, text: data.text, ts: state.clock + 60 * 1000, ai: true });
+      }
+    } catch (err) {
+      failed =
+        err && err.name === "AbortError"
+          ? "No hubo respuesta a tiempo. Prueba otra vez."
+          : "No se pudo conectar con el Worker. Revisa el enlace en el botón «IA».";
+    } finally {
+      clearTimeout(timeout);
+      aiController = null;
+      aiBusy = false;
+      showTyping(null);
+    }
+
+    if (failed) {
+      // Si falla, quitamos tu pregunta del chat y la devolvemos a la caja.
+      const last = state.history[state.history.length - 1];
+      if (last && last.from === "yo" && last.text === `@${char.name} ${question}`) {
+        state.history.pop();
+        saveState();
+        renderHistory();
+        const prev = state.history[state.history.length - 1];
+        if (prev) {
+          const prevChar = story.characters[prev.from];
+          casePreviewEl.textContent = `${prevChar ? prevChar.name : ""}: ${prev.text}`.slice(0, 72);
+          caseTimeEl.textContent = formatTime(prev.ts);
+        }
+      }
+      askInput.value = question;
+      setAskError(failed);
+    }
+
+    const waiting = isWaitingForUser();
+    setStatus(waiting ? "esperando tu respuesta" : "en línea", !waiting);
+    updateAskRow(waiting);
+    if (waiting) askInput.focus();
+  }
+
+  function openAiDialog() {
+    aiEndpointInput.value = ai.endpoint || "";
+    aiPasswordInput.value = ai.password || "";
+    aiDialogStatus.textContent = aiEnabled()
+      ? "El modo IA está activo."
+      : "Pega el enlace del Worker (termina en /api/chat) y la contraseña.";
+    if (typeof aiDialog.showModal === "function") aiDialog.showModal();
+  }
+
+  async function testAiConnection() {
+    const endpoint = aiEndpointInput.value.trim();
+    if (!/^https?:\/\//.test(endpoint)) {
+      aiDialogStatus.textContent = "El enlace debe empezar por https://";
+      return;
+    }
+    aiDialogStatus.textContent = "Probando…";
+    try {
+      const healthUrl = endpoint.replace(/\/api\/chat\/?$/, "") + "/health";
+      const res = await fetch(healthUrl);
+      const data = await res.json();
+      aiDialogStatus.textContent = data && data.ok
+        ? "Conexión correcta con el Worker. (La contraseña se comprueba al hacer la primera pregunta.)"
+        : "El enlace responde, pero no parece el Worker de Cluedo Chat.";
+    } catch {
+      aiDialogStatus.textContent = "No se pudo conectar. Revisa el enlace.";
+    }
+  }
+
+  populateAskTargets();
+  renderAiButton();
+  askForm.addEventListener("submit", askCharacter);
+  aiBtn.addEventListener("click", openAiDialog);
+  aiTestBtn.addEventListener("click", testAiConnection);
+  aiOffBtn.addEventListener("click", () => {
+    ai.off = true;
+    saveAi();
+    renderAiButton();
+    updateAskRow(isWaitingForUser());
+    aiDialog.close();
+  });
+  aiDialogForm.addEventListener("submit", () => {
+    ai.endpoint = aiEndpointInput.value.trim();
+    ai.password = aiPasswordInput.value;
+    ai.off = false;
+    saveAi();
+    renderAiButton();
+    updateAskRow(isWaitingForUser());
+  });
 
   speedSelect.addEventListener("change", () => {
     state.speed = speedSelect.value;
