@@ -1,0 +1,15 @@
+{
+  "name": "cluedo-chat-proxy",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "secret:key": "wrangler secret put ANTHROPIC_API_KEY",
+    "secret:password": "wrangler secret put ACCESS_PASSWORD",
+    "secret:origin": "wrangler secret put ALLOWED_ORIGIN"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

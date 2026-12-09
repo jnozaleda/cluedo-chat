@@ -45,3 +45,7 @@ Para añadir otro caso, crea `stories/mi-caso.js` y cárgalo en `index.html`.
 ## Nota
 
 Esto es una demo de ficción. Los personajes y hechos no son reales. El “tiempo realista” está simulado para la demo; un producto real necesitaría un scheduler/backend para notificaciones a horas exactas.
+
+## Proxy para Claude (modo abierto / IA)
+
+Para compartir el link sin compartir el token, usa el Worker de Cloudflare en [`worker/`](./worker/): guarda `ANTHROPIC_API_KEY` como secreto y expone `POST /api/chat`. Ver instrucciones en [worker/README.md](./worker/README.md).
