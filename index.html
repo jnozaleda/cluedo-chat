@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cluedo Chat — El caso del Faro</title>
+    <meta
+      name="description"
+      content="Una historia de misterio interactiva que ocurre dentro de un chat grupal. Investiga el caso con el detective y descubre quién miente."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600&family=Instrument+Serif:ital@0;1&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app" id="app">
+      <aside class="sidebar">
+        <div class="sidebar-top">
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true">◎</span>
+            <span class="brand-name">Cluedo Chat</span>
+          </div>
+          <p class="brand-tag">Historias que te escriben.</p>
+        </div>
+
+        <div class="case-list" aria-label="Casos">
+          <button class="case-item active" id="caseItem" type="button">
+            <div class="case-avatar" aria-hidden="true">
+              <span>◈</span>
+            </div>
+            <div class="case-meta">
+              <div class="case-row">
+                <span class="case-name">Caso: El Faro</span>
+                <span class="case-time" id="caseTime">ahora</span>
+              </div>
+              <p class="case-preview" id="casePreview">
+                El detective Mora te ha añadido al grupo…
+              </p>
+            </div>
+            <span class="case-badge" id="caseBadge">1</span>
+          </button>
+        </div>
+
+        <div class="sidebar-foot">
+          <p class="sidebar-note">
+            <span class="dot-live" aria-hidden="true"></span>
+            Ficción interactiva en tiempo realista
+          </p>
+        </div>
+      </aside>
+
+      <main class="chat">
+        <header class="chat-header">
+          <div class="chat-header-left">
+            <div class="chat-avatar" aria-hidden="true">
+              <span>◈</span>
+            </div>
+            <div class="chat-title-wrap">
+              <h1 class="chat-title">Caso: El Faro</h1>
+              <p class="chat-subtitle" id="chatSubtitle">
+                Detective Mora, Lucía, Hugo, Carmen, Tú
+              </p>
+            </div>
+          </div>
+          <div class="chat-header-right">
+            <label class="speed-control" for="speedSelect">
+              <span class="speed-label">Ritmo</span>
+              <select id="speedSelect" class="speed-select">
+                <option value="real">Tiempo realista</option>
+                <option value="fast" selected>Rápido (demo)</option>
+                <option value="instant">Instantáneo</option>
+              </select>
+            </label>
+            <button class="btn-ghost" id="restartBtn" type="button" title="Reiniciar caso">
+              Reiniciar
+            </button>
+          </div>
+        </header>
+
+        <div class="chat-body" id="chatBody">
+          <div class="day-divider">
+            <span id="dayDivider">Hoy</span>
+          </div>
+          <div class="messages" id="messages" aria-live="polite"></div>
+          <div class="typing" id="typing" aria-hidden="true">
+            <span class="typing-name" id="typingName"></span>
+            <span class="typing-dots"><i></i><i></i><i></i></span>
+          </div>
+        </div>
+
+        <footer class="composer" id="composer">
+          <div class="composer-inner">
+            <div class="choices" id="choices"></div>
+            <div class="composer-row">
+              <div class="composer-input-fake" id="composerHint">
+                Elige una respuesta para continuar…
+              </div>
+              <div class="composer-status" id="composerStatus">
+                <span class="status-dot" aria-hidden="true"></span>
+                <span id="statusText">en espera</span>
+              </div>
+            </div>
+          </div>
+        </footer>
+      </main>
+
+      <aside class="panel">
+        <div class="panel-section">
+          <p class="panel-label">El caso</p>
+          <h2 class="panel-title">La última noche en El Faro</h2>
+          <p class="panel-text">
+            Durante una cena en el restaurante El Faro, Álvaro Vega, socio del
+            local, apareció muerto en el almacén tras el cierre. Había cuatro
+            personas en la cena. Una miente.
+          </p>
+        </div>
+
+        <div class="panel-section">
+          <p class="panel-label">Tu papel</p>
+          <p class="panel-text">
+            Eres la persona de confianza del detective Mora. Observa, haz
+            preguntas y señala contradicciones. Tus decisiones cambian lo que
+            los demás revelan.
+          </p>
+        </div>
+
+        <div class="panel-section">
+          <p class="panel-label">Sospechosos</p>
+          <ul class="suspects" id="suspects">
+            <li class="suspect">
+              <span class="avatar" style="--av:#d96c5c">L</span>
+              <div>
+                <p class="suspect-name">Lucía</p>
+                <p class="suspect-role">Socia de Álvaro</p>
+              </div>
+            </li>
+            <li class="suspect">
+              <span class="avatar" style="--av:#5c8fd9">H</span>
+              <div>
+                <p class="suspect-name">Hugo</p>
+                <p class="suspect-role">Camarero y amigo</p>
+              </div>
+            </li>
+            <li class="suspect">
+              <span class="avatar" style="--av:#7a9a6a">C</span>
+              <div>
+                <p class="suspect-name">Carmen</p>
+                <p class="suspect-role">Pareja de Álvaro</p>
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <div class="panel-section">
+          <p class="panel-label">Pistas</p>
+          <ul class="clues" id="clues">
+            <li class="clue-empty">Aún no has recogido pistas.</li>
+          </ul>
+        </div>
+
+        <div class="panel-section panel-section-muted">
+          <p class="panel-note">
+            Esto es una demo de ficción. Los personajes y los hechos no son
+            reales.
+          </p>
+        </div>
+      </aside>
+    </div>
+
+    <script src="./stories/el-faro.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>
