@@ -151,8 +151,13 @@
       return;
     }
 
+    // Mensajes seguidos de la misma persona: se agrupan (sin repetir nombre ni avatar).
+    const prev = messagesEl.lastElementChild;
+    const continued = !!(prev && prev.classList.contains("message") && prev.dataset.from === entry.from);
+
     const row = document.createElement("div");
-    row.className = `message ${mine ? "mine" : "theirs"}`;
+    row.className = `message ${mine ? "mine" : "theirs"}${continued ? " cont" : ""}`;
+    row.dataset.from = entry.from;
 
     if (!mine) {
       const av = document.createElement("div");
@@ -166,7 +171,7 @@
     const bubble = document.createElement("div");
     bubble.className = "bubble";
 
-    if (!mine) {
+    if (!mine && !continued) {
       const name = document.createElement("span");
       name.className = "msg-name";
       name.style.color = char.color;
@@ -174,9 +179,15 @@
       bubble.appendChild(name);
     }
 
+    // La hora va en la esquina de la burbuja. Un hueco invisible al final del
+    // texto le reserva sitio en la última línea (y solo salta de línea si no cabe).
     const text = document.createElement("p");
     text.className = "msg-text";
     text.textContent = entry.text;
+    const spacer = document.createElement("span");
+    spacer.className = "msg-time-spacer";
+    spacer.setAttribute("aria-hidden", "true");
+    text.appendChild(spacer);
     bubble.appendChild(text);
 
     const time = document.createElement("span");
