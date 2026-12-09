@@ -663,5 +663,25 @@
 
   restartBtn.addEventListener("click", restart);
 
+  // Sin zoom: Safari (iPhone) ignora user-scalable=no, así que bloqueamos
+  // el gesto de pellizcar y el zoom con Ctrl + rueda del ratón.
+  ["gesturestart", "gesturechange", "gestureend"].forEach((type) => {
+    document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+  });
+  document.addEventListener(
+    "touchmove",
+    (e) => {
+      if (e.touches && e.touches.length > 1) e.preventDefault();
+    },
+    { passive: false }
+  );
+  document.addEventListener(
+    "wheel",
+    (e) => {
+      if (e.ctrlKey) e.preventDefault();
+    },
+    { passive: false }
+  );
+
   hydrate();
 })();

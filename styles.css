@@ -29,6 +29,12 @@ body {
   height: 100%;
 }
 
+/* Sin zoom por doble toque (el pellizco se bloquea en app.js) */
+html,
+body {
+  touch-action: manipulation;
+}
+
 body {
   font-family: "DM Sans", system-ui, -apple-system, sans-serif;
   font-size: 15px;
@@ -1145,5 +1151,16 @@ button {
   }
   .chat-title {
     font-size: 20px;
+  }
+}
+
+/* En el móvil, los campos de texto a 16px: si son más pequeños,
+   el iPhone hace zoom automático al tocarlos. */
+@media (max-width: 900px) {
+  .ask-input,
+  .ask-target,
+  .ai-field input,
+  .speed-select {
+    font-size: 16px;
   }
 }
