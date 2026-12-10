@@ -2,9 +2,9 @@
  * Proxy de Cloudflare Worker para Cluedo Chat (modo IA).
  *
  * - Guarda la clave de Claude en el servidor (secreto ANTHROPIC_API_KEY).
- * - Expone POST /api/chat: la web manda "a qué personaje le pregunto, qué le
- *   pregunto, por dónde va la historia y el chat hasta ahora" y recibe la
- *   respuesta del personaje.
+ * - Expone POST /api/chat: la web manda "a qué personaje le pregunto (o a
+ *   "todos"), qué le pregunto, por dónde va la historia y el chat hasta ahora"
+ *   y recibe la respuesta del personaje (o las de quienes contesten).
  * - El prompt del caso vive aquí (src/stories/), no en la web: el proxy solo
  *   sirve para jugar, no como acceso general a Claude.
  *
@@ -25,6 +25,7 @@ const MAX_TRANSCRIPT_ENTRIES = 40;
 const MAX_ENTRY_CHARS = 600;
 
 const STORIES = { [EL_FARO.id]: EL_FARO };
+const GROUP = "todos";
 
 export default {
   async fetch(request, env) {
@@ -76,8 +77,10 @@ export default {
     if (!story) {
       return json({ error: "Caso desconocido" }, 400, cors);
     }
+    // "todos" = mensaje a todo el grupo: cada personaje decide si contesta.
     const character = body?.character;
-    if (!story.characterIds.includes(character)) {
+    const toGroup = character === GROUP;
+    if (!toGroup && !story.characterIds.includes(character)) {
       return json({ error: "Personaje desconocido" }, 400, cors);
     }
     const question = typeof body?.question === "string" ? body.question.trim() : "";
@@ -92,72 +95,131 @@ export default {
       (Array.isArray(body?.discovered) ? body.discovered : []).filter((id) => story.clues[id]),
     );
     const transcript = cleanTranscript(body?.transcript, story);
-
-    // --- Montar el prompt ---
-    const name = story.characterName(character);
-    const system = story.systemPrompt(character, discovered);
-    const userContent = [
-      "Chat del grupo hasta ahora (del más antiguo al más reciente):",
-      transcript || "(todavía no hay mensajes)",
-      "",
-      `Nuevo mensaje de Tú, dirigido a ${name}:`,
-      `«${question}»`,
-      "",
-      `Escribe solo la respuesta de ${name} en el chat.`,
-    ].join("\n");
-
-    // --- Llamar a Claude ---
     const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 1 });
-    let response;
-    try {
-      response = await client.messages.create({
-        model: MODEL,
-        max_tokens: MAX_TOKENS,
-        output_config: {
-          // Charla corta: esfuerzo bajo = más rápido y barato.
-          effort: "low",
-          // Respuesta en JSON: el mensaje y las pistas que revela.
-          format: { type: "json_schema", schema: story.responseSchema(character, discovered) },
-        },
-        // El prompt de cada personaje/fase no cambia: se cachea y sale más barato.
-        system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
-        messages: [{ role: "user", content: userContent }],
+    const ask = (id) => askCharacter({ client, story, character: id, discovered, transcript, question, toGroup });
+
+    // --- Mensaje a una sola persona ---
+    if (!toGroup) {
+      let r;
+      try {
+        r = await ask(character);
+      } catch (error) {
+        return json(...upstreamError(error), cors);
+      }
+      if (!r.text) {
+        return json({ character, text: null, refused: true }, 200, cors);
+      }
+      const clues = r.clueIds.map((id) => clueInfo(story, id));
+      const solved = discovered.has("confesion") || r.clueIds.includes("confesion");
+      return json({ character, text: r.text, clues, solved, usage: r.usage }, 200, cors);
+    }
+
+    // --- Mensaje a todos: se pregunta a cada personaje por separado y a la vez.
+    // Así cada uno sigue sabiendo SOLO lo suyo (no se mezclan los secretos). ---
+    const results = await Promise.allSettled(story.characterIds.map(ask));
+    const ok = results.filter((r) => r.status === "fulfilled").map((r) => r.value);
+    if (!ok.length) {
+      return json(...upstreamError(results[0].reason), cors);
+    }
+    // Si nadie tiene nada que decir (p. ej. "hola a todos"), contesta Mora,
+    // que es quien creó el grupo: un grupo en silencio parece roto.
+    if (!ok.some((r) => r.text) && story.characterIds.includes("mora")) {
+      try {
+        const fallback = await askCharacter({ client, story, character: "mora", discovered, transcript, question, toGroup: false });
+        if (fallback.text) ok.push(fallback);
+      } catch {
+        // sin respuesta: la web avisa de que nadie contestó
+      }
+    }
+    const seen = new Set();
+    const replies = ok
+      .filter((r) => r.text)
+      // Los mensajes cortos se escriben antes: salen primero.
+      .sort((a, b) => a.text.length - b.text.length)
+      .map((r) => {
+        const ids = r.clueIds.filter((id) => !seen.has(id));
+        ids.forEach((id) => seen.add(id));
+        return { character: r.character, text: r.text, clues: ids.map((id) => clueInfo(story, id)) };
       });
-    } catch (error) {
-      return json(...upstreamError(error), cors);
-    }
-
-    if (response.stop_reason === "refusal") {
-      return json({ character, text: null, refused: true }, 200, cors);
-    }
-
-    let parsed = null;
-    try {
-      parsed = JSON.parse(
-        response.content
-          .filter((b) => b.type === "text")
-          .map((b) => b.text)
-          .join(""),
-      );
-    } catch {
-      parsed = null;
-    }
-    const text = cleanReply(parsed?.mensaje, name);
-    if (!text) {
-      return json({ character, text: null, refused: true }, 200, cors);
-    }
-
-    // Solo aceptamos pistas que este personaje puede revelar ahora y que son nuevas.
-    const allowed = new Set(story.revealable(character, discovered));
-    const newIds = [...new Set(Array.isArray(parsed?.pistas) ? parsed.pistas : [])].filter(
-      (id) => allowed.has(id) && !discovered.has(id),
+    const solved = discovered.has("confesion") || seen.has("confesion");
+    const usage = ok.reduce(
+      (acc, r) => ({
+        input_tokens: acc.input_tokens + (r.usage?.input_tokens || 0),
+        output_tokens: acc.output_tokens + (r.usage?.output_tokens || 0),
+      }),
+      { input_tokens: 0, output_tokens: 0 },
     );
-    const clues = newIds.map((id) => ({ id, text: story.clues[id].text, key: !!story.clues[id].key }));
-    const solved = discovered.has("confesion") || newIds.includes("confesion");
-
-    return json({ character, text, clues, solved, usage: response.usage }, 200, cors);
+    return json({ character: GROUP, group: true, replies, solved, usage }, 200, cors);
   },
 };
+
+/**
+ * Pregunta a UN personaje. Devuelve { character, text, clueIds, usage }.
+ * text = "" si no contesta (o, en un mensaje a todos, si prefiere callarse).
+ */
+async function askCharacter({ client, story, character, discovered, transcript, question, toGroup }) {
+  const name = story.characterName(character);
+  const system = story.systemPrompt(character, discovered);
+  const userContent = [
+    "Chat del grupo hasta ahora (del más antiguo al más reciente):",
+    transcript || "(todavía no hay mensajes)",
+    "",
+    toGroup ? "Nuevo mensaje de Tú, dirigido a TODO el grupo:" : `Nuevo mensaje de Tú, dirigido a ${name}:`,
+    `«${question}»`,
+    "",
+    toGroup
+      ? [
+          `Es un mensaje en el grupo. Contesta como ${name} solo si va contigo o tu personaje tiene algo útil que decir; si no, deja "mensaje" vacío (es lo normal: en un grupo no contesta todo el mundo a todo).`,
+          "- Si pregunta algo a todos (por ejemplo, dónde estaba cada uno), contesta tu parte.",
+          "- Si el mensaje nombra o va dirigido a otra persona, deja que conteste ella: tú solo intervienes si te acusa o te afecta directamente.",
+          "- No repitas ni reformules la pregunta, y no hables por los demás (cada uno contesta por su cuenta).",
+        ].join("\n")
+      : `Escribe solo la respuesta de ${name} en el chat.`,
+  ].join("\n");
+
+  const response = await client.messages.create({
+    model: MODEL,
+    max_tokens: MAX_TOKENS,
+    output_config: {
+      // Charla corta: esfuerzo bajo = más rápido y barato.
+      effort: "low",
+      // Respuesta en JSON: el mensaje y las pistas que revela.
+      format: { type: "json_schema", schema: story.responseSchema(character, discovered) },
+    },
+    // El prompt de cada personaje/fase no cambia: se cachea y sale más barato.
+    system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+    messages: [{ role: "user", content: userContent }],
+  });
+
+  if (response.stop_reason === "refusal") {
+    return { character, text: "", clueIds: [], usage: response.usage };
+  }
+  let parsed = null;
+  try {
+    parsed = JSON.parse(
+      response.content
+        .filter((b) => b.type === "text")
+        .map((b) => b.text)
+        .join(""),
+    );
+  } catch {
+    parsed = null;
+  }
+  const text = cleanReply(parsed?.mensaje, name);
+  if (!text) {
+    return { character, text: "", clueIds: [], usage: response.usage };
+  }
+  // Solo aceptamos pistas que este personaje puede revelar ahora y que son nuevas.
+  const allowed = new Set(story.revealable(character, discovered));
+  const clueIds = [...new Set(Array.isArray(parsed?.pistas) ? parsed.pistas : [])].filter(
+    (id) => allowed.has(id) && !discovered.has(id),
+  );
+  return { character, text, clueIds, usage: response.usage };
+}
+
+function clueInfo(story, id) {
+  return { id, text: story.clues[id].text, key: !!story.clues[id].key };
+}
 
 /** Convierte el historial que manda la web en texto, con límites de tamaño. */
 function cleanTranscript(raw, story) {

@@ -1346,6 +1346,32 @@ button {
   }
 }
 
+/* Con 5 botones (Todos + 4) no caben las caras en el móvil: solo el nombre,
+   en su color, y el elegido relleno de ese color. */
+@media (max-width: 460px) {
+  .ask-chip-av {
+    display: none;
+  }
+  .ask-chip {
+    padding: 7px 9px;
+    color: var(--c);
+    font-weight: 600;
+  }
+  .ask-chips {
+    gap: 5px;
+  }
+}
+
+@media (max-width: 340px) {
+  .ask-chip {
+    padding: 6px 6px;
+    font-size: 12.5px;
+  }
+  .ask-chips {
+    gap: 4px;
+  }
+}
+
 @media (max-width: 340px) {
   .ask-chip {
     font-size: 12.5px;

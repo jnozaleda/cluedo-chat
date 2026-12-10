@@ -41,11 +41,14 @@
 
   // v2: modo 100% abierto (las partidas guardadas del modo con botones no sirven).
   const STORAGE_KEY = "cluedo-chat-v2";
+  // perChar = milisegundos por letra al "escribir": un "vale" sale enseguida,
+  // un párrafo tarda más. minType/maxType ponen un suelo y un techo.
   const SPEEDS = {
-    real: { factor: 1, minDelay: 900, typingMs: 1400 },
-    fast: { factor: 0.15, minDelay: 350, typingMs: 700 },
-    instant: { factor: 0, minDelay: 0, typingMs: 0 }
+    real: { factor: 1, minDelay: 900, perChar: 55, minType: 1200, maxType: 9000 },
+    fast: { factor: 0.15, minDelay: 350, perChar: 18, minType: 600, maxType: 3000 },
+    instant: { factor: 0, minDelay: 0, perChar: 0, minType: 0, maxType: 0 }
   };
+  const GROUP_ID = "todos";
 
   // Ajustes del modo IA: se guardan aparte para que "Reiniciar" no los borre.
   const AI_STORAGE_KEY = "cluedo-chat-ai";
@@ -145,10 +148,10 @@
     statusWrap.classList.toggle("live", !!live);
   }
 
-  function showTyping(name) {
-    typingNameEl.textContent = name ? `${name} está escribiendo` : "";
-    typingEl.classList.toggle("visible", !!name);
-    if (name) scrollToBottom(true);
+  function showTyping(name, label) {
+    typingNameEl.textContent = label || (name ? `${name} está escribiendo` : "");
+    typingEl.classList.toggle("visible", !!(name || label));
+    if (name || label) scrollToBottom(true);
   }
 
   function renderClues() {
@@ -282,6 +285,14 @@
     updateAskRow(isWaitingForUser());
   }
 
+  // Cuánto tarda alguien en escribir este texto.
+  function typingTime(text) {
+    const cfg = speedCfg();
+    if (cfg.factor === 0) return 0;
+    const ms = String(text || "").length * cfg.perChar;
+    return Math.min(cfg.maxType, Math.max(cfg.minType, ms));
+  }
+
   function computeDelay(baseDelay) {
     const cfg = speedCfg();
     if (cfg.factor === 0) return 0;
@@ -304,20 +315,13 @@
       const msg = node.messages[i];
       const char = story.characters[msg.from] || { name: msg.from };
       const isMine = msg.from === "yo";
-      const delay = isMine ? 0 : computeDelay(msg.delay || 900);
-      const typingMs = isMine ? 0 : (speedCfg().typingMs || 0);
-
-      if (!isMine && delay > 0) {
+      if (!isMine && speedCfg().factor !== 0) {
+        // Primero una pausa (lee y piensa), luego "escribiendo…" el tiempo
+        // que le llevaría teclear ese mensaje.
         setStatus(`${char.name} está en línea`, true);
-        if (typingMs > 0) showTyping(char.name);
-        await wait(Math.min(delay, typingMs));
-        if (typingMs > delay) {
-          // keep typing indicator already shown
-        } else if (typingMs > 0) {
-          await wait(delay - Math.min(delay, typingMs));
-        }
-      } else if (!isMine && speedCfg().factor === 0) {
-        // instant
+        await wait(computeDelay(msg.delay || 900));
+        showTyping(char.name);
+        await wait(typingTime(msg.text));
       }
 
       if (isMine) {
@@ -362,6 +366,8 @@
   function restart() {
     clearTimers();
     playing = false;
+    runId += 1;
+    aiBusy = false;
     if (aiController) aiController.abort();
     state = defaultState();
     state.speed = speedSelect.value || "fast";
@@ -488,12 +494,25 @@
     return c.name.replace(/^Detective\s+/, "");
   }
 
+  // Destinatarios posibles: "Todos" + cada personaje.
+  function targets() {
+    const list = [[GROUP_ID, { name: "Todos", initial: "", color: "#2f5f5a", group: true }]];
+    Object.entries(story.characters).forEach(([id, c]) => {
+      if (id !== "yo") list.push([id, c]);
+    });
+    return list;
+  }
+
+  function targetInfo(id) {
+    const found = targets().find(([tid]) => tid === id);
+    return found ? found[1] : null;
+  }
+
   // Fila "Para:": un botón con la cara de cada personaje. El marcado es a
   // quien va tu mensaje.
   function populateAskTargets() {
     askChips.innerHTML = "";
-    Object.entries(story.characters).forEach(([id, c]) => {
-      if (id === "yo") return;
+    targets().forEach(([id, c]) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "ask-chip";
@@ -501,7 +520,12 @@
       btn.style.setProperty("--c", c.color);
       const av = document.createElement("span");
       av.className = "ask-chip-av";
-      av.textContent = c.initial;
+      if (c.group) {
+        av.innerHTML =
+          '<svg viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm7 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM2 19c0-3 3.1-5.5 7-5.5s7 2.5 7 5.5v1H2v-1Zm15.5 1v-1c0-1.7-.7-3.2-1.9-4.4 3.1.2 6.4 1.9 6.4 4.4v1h-4.5Z"/></svg>';
+      } else {
+        av.textContent = c.initial;
+      }
       av.setAttribute("aria-hidden", "true");
       btn.appendChild(av);
       btn.appendChild(document.createTextNode(shortName(c)));
@@ -511,11 +535,11 @@
       });
       askChips.appendChild(btn);
     });
-    setTarget(askTarget.value || "mora");
+    setTarget(askTarget.value || GROUP_ID);
   }
 
   function setTarget(id) {
-    if (!story.characters[id] || id === "yo") return;
+    if (!targetInfo(id)) return;
     askTarget.value = id;
     askChips.querySelectorAll(".ask-chip").forEach((b) => {
       b.setAttribute("aria-pressed", b.dataset.id === id ? "true" : "false");
@@ -529,9 +553,7 @@
     if (!m) return text;
     const norm = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     const want = norm(m[1]);
-    const found = Object.entries(story.characters).find(
-      ([id, c]) => id !== "yo" && norm(shortName(c)) === want
-    );
+    const found = targets().find(([, c]) => norm(shortName(c)) === want);
     if (!found) return text;
     setTarget(found[0]);
     return text.slice(m[0].length).trim();
@@ -547,8 +569,8 @@
     const show = aiEnabled() && waitingForUser;
     askForm.hidden = !show;
     if (!show) setAskError("");
-    askInput.disabled = aiBusy;
-    askChips.querySelectorAll(".ask-chip").forEach((b) => (b.disabled = aiBusy));
+    // Mientras contestan puedes ir escribiendo; solo se bloquea "Enviar".
+    // (Desactivar la caja cerraría el teclado del móvil.)
     askSend.disabled = aiBusy;
     if (waitingForUser && !aiEnabled()) {
       composerHintEl.textContent = "Activa el modo IA (botón «IA») para jugar.";
@@ -559,8 +581,12 @@
   }
 
   function updatePlaceholder() {
-    const c = story.characters[askTarget.value];
-    askInput.placeholder = c ? `Mensaje para ${shortName(c)}…` : "Escribe tu mensaje…";
+    const c = targetInfo(askTarget.value);
+    askInput.placeholder = !c
+      ? "Escribe tu mensaje…"
+      : c.group
+        ? "Mensaje para todo el grupo…"
+        : `Mensaje para ${shortName(c)}…`;
   }
 
   function isWaitingForUser() {
@@ -581,6 +607,9 @@
     );
   }
 
+  // Cada "Reiniciar" cambia este número: si llega una respuesta de antes, se ignora.
+  let runId = 0;
+
   async function askCharacter(event) {
     event.preventDefault();
     if (aiBusy || playing || !aiEnabled()) return;
@@ -590,25 +619,35 @@
       openAiDialog("Escribe la contraseña del juego para empezar.");
       return;
     }
-    const characterId = askTarget.value;
-    const char = story.characters[characterId];
-    if (!char) return;
+    const targetId = askTarget.value;
+    const target = targetInfo(targetId);
+    if (!target) return;
+    const toGroup = !!target.group;
+    const myRun = runId;
 
     setAskError("");
     const transcript = transcriptForAi(); // el chat ANTES de tu pregunta
-    pushMessage({ from: "yo", text: `@${char.name} ${question}`, ts: state.clock + 30 * 1000 });
+    const sentText = toGroup ? question : `@${target.name} ${question}`;
+    pushMessage({ from: "yo", text: sentText, ts: state.clock + 30 * 1000 });
     askInput.value = "";
 
     aiBusy = true;
     updateAskRow(true);
-    setStatus(`${char.name} está en línea`, true);
-    showTyping(char.name);
-    composerHintEl.textContent = `Esperando a ${char.name}…`;
+    if (toGroup) {
+      setStatus("en línea", true);
+      showTyping(null, "Alguien está escribiendo");
+      composerHintEl.textContent = "Esperando al grupo…";
+    } else {
+      setStatus(`${target.name} está en línea`, true);
+      showTyping(target.name);
+      composerHintEl.textContent = `Esperando a ${target.name}…`;
+    }
 
+    const sentAt = Date.now();
     aiController = new AbortController();
     const timeout = setTimeout(() => aiController && aiController.abort(), AI_TIMEOUT_MS);
     let failed = "";
-    let solved = false;
+    let data = null;
     try {
       const headers = { "content-type": "application/json" };
       if (ai.password) headers["x-access-password"] = ai.password;
@@ -618,24 +657,18 @@
         signal: aiController.signal,
         body: JSON.stringify({
           story: story.id,
-          character: characterId,
+          character: targetId,
           discovered: state.clues.map((c) => c.id),
           question,
           transcript
         })
       });
-      const data = await res.json().catch(() => ({}));
+      data = await res.json().catch(() => ({}));
       if (!res.ok) {
         failed =
           res.status === 401
             ? "Contraseña incorrecta. Revísala en el botón «IA»."
             : data.error || `El Worker respondió con un error (${res.status}).`;
-      } else if (data.refused || !data.text) {
-        addSystem(`${char.name} no ha contestado a eso.`);
-      } else {
-        pushMessage({ from: characterId, text: data.text, ts: state.clock + 60 * 1000, ai: true });
-        addClues(data.clues);
-        solved = !!data.solved;
       }
     } catch (err) {
       failed =
@@ -645,14 +678,51 @@
     } finally {
       clearTimeout(timeout);
       aiController = null;
-      aiBusy = false;
-      showTyping(null);
+    }
+    if (myRun !== runId) return; // se reinició el caso mientras tanto
+
+    let solved = false;
+    if (!failed) {
+      // Las respuestas que han llegado (una, o varias si era para todos).
+      const replies = toGroup
+        ? (Array.isArray(data.replies) ? data.replies : []).filter((r) => r && r.text && story.characters[r.character])
+        : data.text && !data.refused
+          ? [{ character: targetId, text: data.text, clues: data.clues }]
+          : [];
+
+      for (let i = 0; i < replies.length; i += 1) {
+        const r = replies[i];
+        const who = story.characters[r.character];
+        // Parece que escriben de verdad: cuanto más largo el mensaje, más tarda.
+        // La espera de la respuesta ya cuenta como tiempo escribiendo.
+        let typing = typingTime(r.text);
+        if (i === 0) {
+          typing = Math.max(0, typing - (Date.now() - sentAt));
+        } else {
+          await wait(computeDelay(700));
+          if (myRun !== runId) return;
+        }
+        setStatus(`${who.name} está en línea`, true);
+        showTyping(who.name);
+        if (typing > 0) await wait(typing);
+        if (myRun !== runId) return;
+        showTyping(null);
+        pushMessage({ from: r.character, text: r.text, ts: state.clock + 60 * 1000, ai: true });
+        addClues(r.clues);
+      }
+      if (!replies.length) {
+        addSystem(toGroup ? "Nadie ha contestado. Prueba a escribir a alguien en concreto." : `${target.name} no ha contestado a eso.`);
+      }
+      solved = !!data.solved;
     }
 
+    aiBusy = false;
+    showTyping(null);
+
     if (failed) {
-      // Si falla, quitamos tu pregunta del chat y la devolvemos a la caja.
+      // Si falla, quitamos tu mensaje del chat y lo devolvemos a la caja.
       const last = state.history[state.history.length - 1];
-      if (last && last.from === "yo" && last.text === `@${char.name} ${question}`) {
+      if (last && last.from === "yo" && last.text === sentText) {
         state.history.pop();
         saveState();
         renderHistory();
@@ -663,7 +733,7 @@
           caseTimeEl.textContent = formatTime(prev.ts);
         }
       }
-      askInput.value = question;
+      if (!askInput.value.trim()) askInput.value = question;
       setAskError(failed);
     }
 
@@ -679,7 +749,6 @@
     const waiting = isWaitingForUser();
     setStatus(waiting ? "esperando tu respuesta" : "en línea", !waiting);
     updateAskRow(waiting);
-    if (waiting) askInput.focus();
   }
 
   function openAiDialog(message) {
