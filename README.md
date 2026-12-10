@@ -60,6 +60,7 @@ No hay opciones prefijadas: eliges a quién escribir y preguntas lo que quieras.
 - Los mensajes tardan en aparecer según lo largos que sean, como si los escribieran de verdad.
 - **Modo pistas** (apagado por defecto, se activa en «?»): avisa en el chat de cada pista nueva. Apagado, las pistas se siguen guardando (hacen avanzar la historia), pero no se anuncian.
 - **Bombilla 💡**: da una pista según lo que ya has descubierto (la 1.ª suave, la 2.ª muy clara). Se calcula en la web, sin IA: es instantánea y gratis. Las pistas están en `hints` de `stories/el-faro.js` y no se envían a los personajes.
+- **Exportar el chat** (icono de compartir arriba, o al terminar el caso): por correo, «Compartir…» del móvil, descarga .txt o copiar. Incluye horas, pistas descubiertas y pistas pedidas. Para que el correo vaya siempre a una dirección, ponla en `exportEmail` de `config.js` (será pública).
 
 - La clave de Claude **no** está en la web: la guarda un Worker de Cloudflare que hace de intermediario. Instrucciones en [worker/README.md](./worker/README.md).
 - Después, pon la dirección del Worker en [`config.js`](./config.js), o pégala en el botón **IA** de la web junto con la contraseña.

@@ -21,6 +21,10 @@
   const askTarget = document.getElementById("askTarget");
   const askChips = document.getElementById("askChips");
   const hintBtn = document.getElementById("hintBtn");
+  const exportBtn = document.getElementById("exportBtn");
+  const exportDialog = document.getElementById("exportDialog");
+  const exportStatus = document.getElementById("exportStatus");
+  const exportShareBtn = document.getElementById("exportShare");
   const askInput = document.getElementById("askInput");
   const askSend = document.getElementById("askSend");
   const askError = document.getElementById("askError");
@@ -301,6 +305,12 @@
       btn.textContent = "Reiniciar caso";
       btn.addEventListener("click", restart);
       choicesEl.appendChild(btn);
+      const exp = document.createElement("button");
+      exp.className = "choice-btn";
+      exp.type = "button";
+      exp.textContent = "Exportar el chat";
+      exp.addEventListener("click", openExport);
+      choicesEl.appendChild(exp);
       return;
     }
     updateAskRow(isWaitingForUser());
@@ -650,7 +660,7 @@
     setAskError("");
     const transcript = transcriptForAi(); // el chat ANTES de tu pregunta
     const sentText = toGroup ? question : `@${target.name} ${question}`;
-    pushMessage({ from: "yo", text: sentText, ts: state.clock + 30 * 1000 });
+    pushMessage({ from: "yo", text: sentText, to: targetId, ts: state.clock + 30 * 1000 });
     askInput.value = "";
 
     aiBusy = true;
@@ -884,6 +894,101 @@
     addSystem(`💡 ${text}`, { hint: true });
   }
   hintBtn.addEventListener("click", giveHint);
+
+  // ---------------------------------------------------------------------
+  // Exportar el chat (correo, compartir, descargar o copiar), para revisar
+  // la partida. Todo en el navegador: no pasa por ningún servidor.
+  // ---------------------------------------------------------------------
+  function exportText() {
+    const pad = (n) => String(n).padStart(2, "0");
+    const now = new Date();
+    const date = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    const hintsAsked = state.history.filter((e) => e.hint).length;
+    const lines = [
+      `${story.title} — exportado el ${date}`,
+      `Estado: ${state.finished ? "caso resuelto" : "en curso"}`,
+      `Pistas descubiertas (${state.clues.length}): ${state.clues.map((c) => c.text).join(" | ") || "ninguna"}`,
+      `Pistas 💡 pedidas: ${hintsAsked}`,
+      "",
+      "— Conversación —"
+    ];
+    state.history.forEach((e) => {
+      const t = e.ts ? formatTime(e.ts) : "--:--";
+      if (e.type === "system") {
+        lines.push(`[${t}] ${e.hint ? "(pista pedida)" : "(aviso)"} ${e.text}`);
+        return;
+      }
+      if (e.from === "yo") {
+        const who = e.to === GROUP_ID ? "Tú → Todos" : "Tú";
+        lines.push(`[${t}] ${who}: ${e.text}`);
+        return;
+      }
+      const c = story.characters[e.from];
+      lines.push(`[${t}] ${c ? c.name : e.from}: ${e.text}`);
+    });
+    return lines.join("\n");
+  }
+
+  function exportSubject() {
+    return `${story.title} — chat de la partida`;
+  }
+
+  function openExport() {
+    exportStatus.textContent = "";
+    exportShareBtn.hidden = typeof navigator.share !== "function";
+    if (typeof exportDialog.showModal === "function") exportDialog.showModal();
+  }
+
+  // Algunos programas de correo cortan los enlaces muy largos: si el chat es
+  // largo, avisamos y recomendamos descargarlo y adjuntarlo.
+  const MAILTO_SAFE_CHARS = 6000;
+
+  document.getElementById("exportMail").addEventListener("click", () => {
+    const text = exportText();
+    const to = (CONFIG.exportEmail || "").trim();
+    const body = text.length > MAILTO_SAFE_CHARS
+      ? text.slice(0, MAILTO_SAFE_CHARS) + "\n\n[… chat recortado: es muy largo para el correo. Usa «Descargar (.txt)» y adjunta el archivo.]"
+      : text;
+    const href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(exportSubject())}&body=${encodeURIComponent(body.replace(/\n/g, "\r\n"))}`;
+    window.location.href = href;
+    exportStatus.textContent = text.length > MAILTO_SAFE_CHARS
+      ? "El chat es largo y en el correo va recortado. Para tenerlo entero, descárgalo y adjúntalo."
+      : "Se ha abierto tu programa de correo con el chat. Si no se abre, usa «Copiar» o «Descargar».";
+  });
+
+  exportShareBtn.addEventListener("click", async () => {
+    try {
+      await navigator.share({ title: exportSubject(), text: exportText() });
+      exportStatus.textContent = "Compartido.";
+    } catch (err) {
+      if (!err || err.name !== "AbortError") exportStatus.textContent = "No se pudo compartir. Prueba a descargarlo o copiarlo.";
+    }
+  });
+
+  document.getElementById("exportDownload").addEventListener("click", () => {
+    const blob = new Blob([exportText()], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const d = new Date();
+    a.href = url;
+    a.download = `${story.id}-chat-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    exportStatus.textContent = "Descargado.";
+  });
+
+  document.getElementById("exportCopy").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(exportText());
+      exportStatus.textContent = "Copiado. Pégalo donde quieras.";
+    } catch {
+      exportStatus.textContent = "No se pudo copiar. Prueba a descargarlo.";
+    }
+  });
+
+  exportBtn.addEventListener("click", openExport);
 
   // Tocar un mensaje de alguien = responderle a esa persona (como en WhatsApp).
   messagesEl.addEventListener("click", (e) => {

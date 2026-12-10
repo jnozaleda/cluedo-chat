@@ -1538,3 +1538,32 @@ button {
   border-color: #ecd9a0;
   color: #5c4a14;
 }
+
+/* Ventana "Exportar el chat" */
+.export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.export-actions .ask-send {
+  flex: 1 1 100%;
+  width: auto;
+  height: auto;
+  padding: 12px;
+  border-radius: 12px;
+}
+.export-actions .export-alt {
+  flex: 1 1 0;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 8px;
+  white-space: nowrap;
+}
+.export-actions [hidden] {
+  display: none;
+}
+#exportBtn svg {
+  display: block;
+  margin: 0 auto;
+}

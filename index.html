@@ -75,6 +75,9 @@
                 <option value="instant">Instantáneo</option>
               </select>
             </label>
+            <button class="btn-ghost help-btn" id="exportBtn" type="button" title="Exportar el chat" aria-label="Exportar el chat">
+              <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>
+            </button>
             <button class="btn-ghost help-btn" id="helpBtn" type="button" title="Cómo se juega" aria-label="Cómo se juega">?</button>
             <button class="btn-ghost ai-btn" id="aiBtn" type="button" title="Configurar el modo IA">
               <span class="ai-dot" aria-hidden="true"></span>
@@ -255,6 +258,26 @@
         </label>
         <div class="ai-dialog-actions">
           <button class="ask-send" type="submit" id="helpStart" autofocus>Empezar</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="ai-dialog" id="exportDialog">
+      <form method="dialog" class="ai-dialog-inner">
+        <h2 class="ai-dialog-title">Exportar el chat</h2>
+        <p class="ai-dialog-text">
+          Saca una copia de la conversación (con horas, pistas descubiertas y
+          pistas pedidas) para revisarla o mandarla a quien quieras.
+        </p>
+        <div class="export-actions">
+          <button class="ask-send" type="button" id="exportMail">✉️ Enviar por correo</button>
+          <button class="btn-ghost export-alt" type="button" id="exportShare" hidden>Compartir…</button>
+          <button class="btn-ghost export-alt" type="button" id="exportDownload">Descargar (.txt)</button>
+          <button class="btn-ghost export-alt" type="button" id="exportCopy">Copiar</button>
+        </div>
+        <p class="ai-dialog-status" id="exportStatus"></p>
+        <div class="ai-dialog-actions">
+          <button class="btn-ghost" type="submit">Cerrar</button>
         </div>
       </form>
     </dialog>
