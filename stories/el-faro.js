@@ -1,7 +1,7 @@
 window.STORY = {
   id: "el-faro",
   title: "Caso: El Faro",
-  subtitle: "Detective Mora, Lucía, Hugo, Carmen, Tú",
+  subtitle: "Grupo · Mora, Lucía, Hugo, Carmen y tú",
   start: "intro",
   characters: {
     mora: { name: "Detective Mora", color: "#4f6f64", initial: "M" },
@@ -37,7 +37,7 @@ window.STORY = {
         { from: "carmen", text: "Vale. Solo quiero entender qué pasó.", delay: 900 },
         { from: "lucia", text: "Yo llegué a las 21:30. Álvaro y yo discutimos por los pagos del local, sí, pero luego me fui a la terraza a fumar. No volví a entrar hasta que oí el golpe.", delay: 1400 }
       ],
-      system: "Te toca. Abajo eliges a quién escribir y escribes tu pregunta, como en WhatsApp. Por ejemplo, a Hugo: «¿Dónde estabas cuando murió Álvaro?». Si no sabes qué preguntar, escribe a Mora."
+      system: "Te toca. Abajo, en «Para:», toca a quién le escribes y escribe tu pregunta. Por ejemplo, a Hugo: «¿Dónde estabas cuando murió Álvaro?». Si no sabes qué preguntar, escribe a Mora."
     },
 
     ending_good: {

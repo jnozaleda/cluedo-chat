@@ -19,6 +19,7 @@
   const chatSubtitle = document.getElementById("chatSubtitle");
   const askForm = document.getElementById("askForm");
   const askTarget = document.getElementById("askTarget");
+  const askChips = document.getElementById("askChips");
   const askInput = document.getElementById("askInput");
   const askSend = document.getElementById("askSend");
   const askError = document.getElementById("askError");
@@ -483,15 +484,57 @@
     aiBtnText.innerHTML = on ? 'IA<span class="ai-btn-extra"> activa</span>' : "IA";
   }
 
+  function shortName(c) {
+    return c.name.replace(/^Detective\s+/, "");
+  }
+
+  // Fila "Para:": un botón con la cara de cada personaje. El marcado es a
+  // quien va tu mensaje.
   function populateAskTargets() {
-    askTarget.innerHTML = "";
+    askChips.innerHTML = "";
     Object.entries(story.characters).forEach(([id, c]) => {
       if (id === "yo") return;
-      const opt = document.createElement("option");
-      opt.value = id;
-      opt.textContent = c.name.replace(/^Detective\s+/, "");
-      askTarget.appendChild(opt);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ask-chip";
+      btn.dataset.id = id;
+      btn.style.setProperty("--c", c.color);
+      const av = document.createElement("span");
+      av.className = "ask-chip-av";
+      av.textContent = c.initial;
+      av.setAttribute("aria-hidden", "true");
+      btn.appendChild(av);
+      btn.appendChild(document.createTextNode(shortName(c)));
+      btn.addEventListener("click", () => {
+        setTarget(id);
+        askInput.focus();
+      });
+      askChips.appendChild(btn);
     });
+    setTarget(askTarget.value || "mora");
+  }
+
+  function setTarget(id) {
+    if (!story.characters[id] || id === "yo") return;
+    askTarget.value = id;
+    askChips.querySelectorAll(".ask-chip").forEach((b) => {
+      b.setAttribute("aria-pressed", b.dataset.id === id ? "true" : "false");
+    });
+    updatePlaceholder();
+  }
+
+  // "@Hugo ¿dónde estabas?": si escribes la mención a mano, también vale.
+  function takeMention(text) {
+    const m = text.match(/^@\s*([\p{L}]+)[\s,:]*/u);
+    if (!m) return text;
+    const norm = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const want = norm(m[1]);
+    const found = Object.entries(story.characters).find(
+      ([id, c]) => id !== "yo" && norm(shortName(c)) === want
+    );
+    if (!found) return text;
+    setTarget(found[0]);
+    return text.slice(m[0].length).trim();
   }
 
   function setAskError(text) {
@@ -505,7 +548,7 @@
     askForm.hidden = !show;
     if (!show) setAskError("");
     askInput.disabled = aiBusy;
-    askTarget.disabled = aiBusy;
+    askChips.querySelectorAll(".ask-chip").forEach((b) => (b.disabled = aiBusy));
     askSend.disabled = aiBusy;
     if (waitingForUser && !aiEnabled()) {
       composerHintEl.textContent = "Activa el modo IA (botón «IA») para jugar.";
@@ -517,7 +560,7 @@
 
   function updatePlaceholder() {
     const c = story.characters[askTarget.value];
-    askInput.placeholder = c ? `Escribe a ${c.name.replace(/^Detective\s+/, "")}…` : "Escribe tu mensaje…";
+    askInput.placeholder = c ? `Mensaje para ${shortName(c)}…` : "Escribe tu mensaje…";
   }
 
   function isWaitingForUser() {
@@ -541,7 +584,7 @@
   async function askCharacter(event) {
     event.preventDefault();
     if (aiBusy || playing || !aiEnabled()) return;
-    const question = askInput.value.trim();
+    const question = takeMention(askInput.value.trim());
     if (!question) return;
     if (!ai.password) {
       openAiDialog("Escribe la contraseña del juego para empezar.");
@@ -723,7 +766,14 @@
   populateAskTargets();
   renderAiButton();
   askForm.addEventListener("submit", askCharacter);
-  askTarget.addEventListener("change", updatePlaceholder);
+  // Tocar un mensaje de alguien = responderle a esa persona (como en WhatsApp).
+  messagesEl.addEventListener("click", (e) => {
+    const row = e.target.closest(".message.theirs");
+    if (!row || askForm.hidden || aiBusy) return;
+    if (window.getSelection && String(window.getSelection())) return; // estaba seleccionando texto
+    setTarget(row.dataset.from);
+    askInput.focus();
+  });
   aiBtn.addEventListener("click", openAiDialog);
   aiTestBtn.addEventListener("click", testAiConnection);
   aiOffBtn.addEventListener("click", () => {

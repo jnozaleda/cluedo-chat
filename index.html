@@ -62,7 +62,7 @@
             <div class="chat-title-wrap">
               <h1 class="chat-title">Caso: El Faro</h1>
               <p class="chat-subtitle" id="chatSubtitle">
-                Detective Mora, Lucía, Hugo, Carmen, Tú
+                Grupo · Mora, Lucía, Hugo, Carmen y tú
               </p>
             </div>
           </div>
@@ -101,18 +101,26 @@
           <div class="composer-inner">
             <div class="choices" id="choices"></div>
             <form class="ask" id="askForm" hidden>
-              <label class="visually-hidden" for="askTarget">Preguntar a</label>
-              <select class="ask-target" id="askTarget"></select>
-              <label class="visually-hidden" for="askInput">Tu pregunta</label>
-              <input
-                class="ask-input"
-                id="askInput"
-                type="text"
-                maxlength="500"
-                autocomplete="off"
-                placeholder="Escribe tu pregunta…"
-              />
-              <button class="ask-send" id="askSend" type="submit">Enviar</button>
+              <div class="ask-to">
+                <span class="ask-to-label" id="askToLabel">Para:</span>
+                <div class="ask-chips" id="askChips" role="group" aria-labelledby="askToLabel"></div>
+              </div>
+              <input type="hidden" id="askTarget" value="mora" />
+              <div class="ask-line">
+                <label class="visually-hidden" for="askInput">Tu mensaje</label>
+                <input
+                  class="ask-input"
+                  id="askInput"
+                  type="text"
+                  maxlength="500"
+                  autocomplete="off"
+                  enterkeyhint="send"
+                  placeholder="Escribe tu pregunta…"
+                />
+                <button class="ask-send" id="askSend" type="submit" aria-label="Enviar">
+                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z" fill="currentColor"/></svg>
+                </button>
+              </div>
             </form>
             <p class="ask-error" id="askError" hidden></p>
             <div class="composer-row">
@@ -228,7 +236,7 @@
           lleva el caso; <strong>tú haces las preguntas</strong>.
         </p>
         <ol class="help-steps">
-          <li>Abajo, elige a quién escribir: <strong>Mora</strong>, <strong>Lucía</strong> (socia), <strong>Hugo</strong> (camarero) o <strong>Carmen</strong> (pareja).</li>
+          <li>Es un <strong>chat de grupo</strong>. Abajo, en <strong>«Para:»</strong>, toca a quién le escribes: <strong>Mora</strong>, <strong>Lucía</strong> (socia), <strong>Hugo</strong> (camarero) o <strong>Carmen</strong> (pareja). También puedes tocar un mensaje para responder a esa persona.</li>
           <li>Escribe tu pregunta como en WhatsApp y pulsa <strong>Enviar</strong>. Por ejemplo: «¿Dónde estabas a las 22:10?».</li>
           <li>Cada respuesta puede darte una <strong>pista</strong>. Busca contradicciones y confróntalas.</li>
           <li>Si te atascas, escribe a <strong>Mora</strong>: te dirá por dónde seguir.</li>

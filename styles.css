@@ -939,8 +939,92 @@ button {
 
 .ask {
   display: flex;
+  flex-direction: column;
   gap: 8px;
   margin-bottom: 14px;
+}
+
+/* Fila "Para:" con un botón por personaje */
+.ask-to {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ask-to-label {
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.ask-chips {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ask-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.ask-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px 4px 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--transition), border-color var(--transition), color var(--transition);
+}
+
+.ask-chip-av {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--c);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ask-chip[aria-pressed="true"] {
+  background: var(--c);
+  border-color: var(--c);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.ask-chip[aria-pressed="true"] .ask-chip-av {
+  background: #ffffff;
+  color: var(--c);
+}
+
+.ask-chip:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.ask-line {
+  display: flex;
+  gap: 8px;
+}
+
+.message.theirs .bubble {
+  cursor: pointer;
 }
 
 .ask[hidden] {
@@ -978,6 +1062,9 @@ button {
 }
 
 .ask-send {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
   padding: 11px 18px;
   border: 1px solid var(--accent);
   border-radius: 12px;
@@ -1197,4 +1284,107 @@ button {
 
 .ai-field[hidden] {
   display: none;
+}
+
+@media (max-width: 560px) {
+  /* Se ve que es un grupo: lista de participantes bajo el título */
+  .chat-subtitle {
+    display: block;
+    margin-top: 1px;
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chat-title {
+    font-size: 20px;
+    line-height: 1.1;
+  }
+  .ask {
+    gap: 8px;
+    margin-bottom: 0;
+  }
+  .ask-send {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 50%;
+  }
+  .ask-input {
+    border-radius: 22px;
+    padding: 10px 16px;
+  }
+}
+
+@media (max-width: 560px) {
+  /* Los 4 botones se reparten el ancho para que siempre quepan */
+  .ask-chips {
+    flex: 1;
+    gap: 5px;
+  }
+  .ask-chip {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-width: 0;
+    gap: 5px;
+    padding: 3px 8px 3px 3px;
+    font-size: 13.5px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .ask-chip-av {
+    flex: 0 0 auto;
+    width: 22px;
+    height: 22px;
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 400px) {
+  .ask-to-label {
+    display: none;
+  }
+}
+
+@media (max-width: 340px) {
+  .ask-chip {
+    font-size: 12.5px;
+    padding-right: 6px;
+    gap: 4px;
+  }
+  .ask-chips {
+    gap: 4px;
+  }
+}
+
+/* Mientras puedes escribir, la fila de estado de abajo sobra (parecía una
+   segunda caja de texto). Quién está escribiendo ya se ve en el chat. */
+.ask:not([hidden]) ~ .composer-row {
+  display: none;
+}
+
+/* Cabecera: el título en una línea; si falta sitio, se recorta la lista del grupo */
+.chat-header-left,
+.chat-title-wrap {
+  min-width: 0;
+}
+.chat-header-left {
+  flex: 1 1 auto;
+}
+.chat-title {
+  white-space: nowrap;
+}
+.chat-subtitle {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-header {
+  gap: 16px;
+}
+@media (max-width: 1400px) {
+  .speed-label {
+    display: none;
+  }
 }
