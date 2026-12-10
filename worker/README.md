@@ -46,7 +46,7 @@ npx wrangler login
 npx wrangler secret put ANTHROPIC_API_KEY
 ```
 
-4. Pon una contraseña, para que solo jueguen con IA quienes tú quieras:
+4. (Opcional) Pon una contraseña, para que solo jueguen con IA quienes tú quieras. **Ahora mismo no hay ninguna puesta**: se quitó porque el gasto está limitado a 5 € y solo se comparte con amigos. Si la vuelves a poner, la web la pedirá sola:
 
 ```bash
 npx wrangler secret put ACCESS_PASSWORD
@@ -72,7 +72,7 @@ Tienes dos opciones:
 
 - **Para todos a la vez (recomendado):** en `config.js`, en la raíz del repo, pon
   `aiEndpoint: "https://cluedo-chat-proxy.TU-SUBDOMINIO.workers.dev/api/chat"`.
-  Esa dirección no es secreta. Cada jugador solo tendrá que escribir la contraseña en el botón **IA**.
+  Esa dirección no es secreta. Si hay contraseña, cada jugador la escribe en el botón **IA** (o le pasas el enlace con `?clave=...`).
 - **Solo en tu navegador:** en la web, pulsa **IA**, pega la dirección (acabada en `/api/chat`) y la contraseña.
 
 ## Comprobar que funciona
@@ -86,5 +86,5 @@ Debe responder `{"ok":true,...}`. También puedes usar el botón **Probar conexi
 ## Seguridad y coste
 
 - La clave solo existe en Cloudflare, como secreto. Puedes cambiarla cuando quieras repitiendo el paso 3.
-- Quien tenga la contraseña gasta tu crédito, a precio de Haiku y con preguntas de 500 caracteres como máximo. Si la contraseña se filtra, cámbiala con el paso 4.
+- Quien juegue gasta tu crédito, a precio de Haiku y con preguntas de 500 caracteres como máximo. Sin contraseña, cualquiera con el enlace puede jugar: pon un límite de gasto en la consola de Anthropic. Si quieres cerrarlo, pon contraseña con el paso 4.
 - Cada respuesta devuelve `usage` (tokens usados), por si quieres vigilar el gasto.

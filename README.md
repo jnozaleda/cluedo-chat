@@ -4,7 +4,7 @@ Prototipo estático (GitHub Pages) de una historia de ficción interactiva que o
 
 - **Caso incluido:** `El Faro` (misterio tipo Cluedo)
 - **Mecánica:** chat 100% abierto: escribes a quien quieras y los personajes responden con IA (Claude). La historia avanza cuando descubres pistas.
-- **Modo IA necesario:** sin el Worker y la contraseña no se puede jugar
+- **Modo IA necesario:** sin el Worker no se puede jugar (ahora mismo no pide contraseña)
 - **Modos:** tiempo realista / rápido (demo) / instantáneo
 - **Estado:** se guarda en `localStorage` (puedes reiniciar el caso)
 
@@ -63,5 +63,5 @@ No hay opciones prefijadas: eliges a quién escribir y preguntas lo que quieras.
 - **Exportar el chat** (icono de compartir arriba, o al terminar el caso): por correo, «Compartir…» del móvil, descarga .txt o copiar. Incluye horas, pistas descubiertas y pistas pedidas. Para que el correo vaya siempre a una dirección, ponla en `exportEmail` de `config.js` (será pública).
 
 - La clave de Claude **no** está en la web: la guarda un Worker de Cloudflare que hace de intermediario. Instrucciones en [worker/README.md](./worker/README.md).
-- Después, pon la dirección del Worker en [`config.js`](./config.js), o pégala en el botón **IA** de la web junto con la contraseña.
+- Después, pon la dirección del Worker en [`config.js`](./config.js), o pégala en el botón **IA** de la web. La contraseña es opcional (ver [worker/README.md](./worker/README.md)).
 - Sin configurar, solo se ve la intro: para jugar hace falta el modo IA.

@@ -480,7 +480,8 @@
     return {
       endpoint: typeof saved.endpoint === "string" ? saved.endpoint : (CONFIG.aiEndpoint || ""),
       password: typeof saved.password === "string" ? saved.password : "",
-      off: !!saved.off
+      off: !!saved.off,
+      needsPassword: !!saved.needsPassword
     };
   }
 
@@ -647,10 +648,6 @@
     if (aiBusy || playing || !aiEnabled()) return;
     const question = takeMention(askInput.value.trim());
     if (!question) return;
-    if (!ai.password) {
-      openAiDialog("Escribe la contraseña del juego para empezar.");
-      return;
-    }
     const targetId = askTarget.value;
     const target = targetInfo(targetId);
     if (!target) return;
@@ -697,10 +694,15 @@
       });
       data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        failed =
-          res.status === 401
-            ? "Contraseña incorrecta. Revísala en el botón «IA»."
-            : data.error || `El Worker respondió con un error (${res.status}).`;
+        if (res.status === 401) {
+          // El Worker tiene contraseña (ahora mismo no la tiene, pero se puede volver a poner).
+          ai.needsPassword = true;
+          saveAi();
+          failed = ai.password ? "Contraseña incorrecta. Revísala en el botón «IA»." : "Este juego necesita contraseña. Escríbela en el botón «IA».";
+          openAiDialog(failed);
+        } else {
+          failed = data.error || `El Worker respondió con un error (${res.status}).`;
+        }
       }
     } catch (err) {
       failed =
@@ -794,7 +796,7 @@
         ? message
         : aiEnabled()
           ? "El modo IA está activo."
-          : "Pega el enlace del Worker (termina en /api/chat) y la contraseña.";
+          : "Pega el enlace del Worker (termina en /api/chat).";
     if (typeof aiDialog.showModal === "function") aiDialog.showModal();
   }
 
@@ -832,7 +834,8 @@
 
   function openHelp(then) {
     afterHelp = typeof then === "function" ? then : null;
-    const needsPassword = aiEnabled() && !ai.password;
+    // Solo se pide si el Worker la ha exigido alguna vez (ahora no tiene).
+    const needsPassword = aiEnabled() && !!ai.needsPassword && !ai.password;
     helpPasswordField.hidden = !needsPassword;
     helpPassword.value = "";
     if (typeof helpDialog.showModal === "function") {
