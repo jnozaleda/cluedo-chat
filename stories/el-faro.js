@@ -16,35 +16,28 @@ window.STORY = {
   nodes: {
     intro: {
       messages: [
+        { from: "mora", text: "Hola. Soy el detective Mora. Gracias por echarme una mano.", delay: 500 },
         {
           from: "mora",
-          text: "Buenas noches. Gracias por entrar. Soy el detective Mora. Necesito una cabeza fría en este chat.",
-          delay: 500
-        },
-        {
-          from: "mora",
-          text: "Esta noche ha muerto Álvaro Vega, socio del restaurante El Faro, en el almacén de la cocina. Había tres personas con él durante la cena: Lucía (su socia), Hugo (camarero) y Carmen (su pareja).",
+          text: "Esta noche ha muerto Álvaro Vega, socio del restaurante El Faro. Lo encontraron en el almacén de la cocina. Dicen que fue un accidente. Yo creo que alguien lo mató.",
           delay: 1400
         },
         {
           from: "mora",
-          text: "La versión oficial es un accidente. Yo no me lo creo. Quiero que observes cómo hablan y me digas dónde huele raro.",
+          text: "En este grupo están las tres personas que cenaron con él: Lucía (su socia), Hugo (el camarero) y Carmen (su pareja). Uno de ellos miente.",
           delay: 1400
         },
         {
           from: "mora",
-          text: "Les he dicho que este grupo es para aclarar horarios. No saben que sospecho de uno de ellos.",
-          delay: 1200
+          text: "Tú eres mi ayudante: tú haces las preguntas y yo te echo un cable si te atascas. Tu misión: descubrir quién lo hizo.",
+          delay: 1300
         },
-        {
-          from: "mora",
-          text: "Os he reunido aquí para cerrar el parte. Necesito la cronología de la noche, sin adornos.",
-          delay: 900
-        },
-        { from: "lucia", text: "Yo llegué a las 21:30. Álvaro y yo discutimos por los pagos del local, sí, pero luego me fui a la terraza a fumar.", delay: 1400 },
-        { from: "lucia", text: "No volví a entrar hasta que oí el golpe. Lo juro.", delay: 900 }
+        { from: "mora", text: "Lucía, Hugo, Carmen: mi ayudante os va a hacer unas preguntas para aclarar horarios. Contestad sin adornos.", delay: 1100 },
+        { from: "hugo", text: "Claro, lo que haga falta.", delay: 800 },
+        { from: "carmen", text: "Vale. Solo quiero entender qué pasó.", delay: 900 },
+        { from: "lucia", text: "Yo llegué a las 21:30. Álvaro y yo discutimos por los pagos del local, sí, pero luego me fui a la terraza a fumar. No volví a entrar hasta que oí el golpe.", delay: 1400 }
       ],
-      system: "Tu turno: elige a quién escribir y pregunta lo que quieras. Si te atascas, pregunta a Mora."
+      system: "Te toca. Abajo eliges a quién escribir y escribes tu pregunta, como en WhatsApp. Por ejemplo, a Hugo: «¿Dónde estabas cuando murió Álvaro?». Si no sabes qué preguntar, escribe a Mora."
     },
 
     ending_good: {

@@ -75,6 +75,7 @@
                 <option value="instant">Instantáneo</option>
               </select>
             </label>
+            <button class="btn-ghost help-btn" id="helpBtn" type="button" title="Cómo se juega" aria-label="Cómo se juega">?</button>
             <button class="btn-ghost ai-btn" id="aiBtn" type="button" title="Configurar el modo IA">
               <span class="ai-dot" aria-hidden="true"></span>
               <span id="aiBtnText">IA</span>
@@ -141,9 +142,9 @@
         <div class="panel-section">
           <p class="panel-label">Tu papel</p>
           <p class="panel-text">
-            Eres la persona de confianza del detective Mora. Observa, haz
-            preguntas y señala contradicciones. Tus decisiones cambian lo que
-            los demás revelan.
+            Eres el ayudante del detective Mora. Él lleva el caso; tú haces las
+            preguntas. Escribe a quien quieras del grupo y busca quién miente.
+            Cada respuesta puede darte una pista nueva.
           </p>
         </div>
 
@@ -194,15 +195,15 @@
       <form method="dialog" class="ai-dialog-inner" id="aiDialogForm">
         <h2 class="ai-dialog-title">Modo IA</h2>
         <p class="ai-dialog-text">
-          Con el modo IA puedes escribir preguntas libres a los personajes y
-          te responden en su papel (con Claude). El guion sigue igual.
+          Los personajes te responden con IA (Claude). Para jugar hace falta
+          la contraseña del juego: te la da quien te pasó el enlace.
         </p>
-        <label class="ai-field">
+        <label class="ai-field" id="aiEndpointField">
           <span>Enlace del Worker</span>
           <input id="aiEndpoint" type="url" placeholder="https://….workers.dev/api/chat" autocomplete="off" />
         </label>
         <label class="ai-field">
-          <span>Contraseña</span>
+          <span>Contraseña del juego</span>
           <input id="aiPassword" type="password" autocomplete="off" />
         </label>
         <p class="ai-dialog-status" id="aiDialogStatus"></p>
@@ -210,6 +211,34 @@
           <button class="btn-ghost" type="button" id="aiTest">Probar conexión</button>
           <button class="btn-ghost" type="button" id="aiOff">Desactivar</button>
           <button class="ask-send" type="submit" id="aiSave">Guardar</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="ai-dialog help-dialog" id="helpDialog">
+      <form method="dialog" class="ai-dialog-inner" id="helpForm">
+        <h2 class="ai-dialog-title">Cómo se juega</h2>
+        <p class="ai-dialog-text">
+          <strong>El caso:</strong> Álvaro Vega ha muerto en el almacén del
+          restaurante El Faro. Dicen que fue un accidente, pero uno de los que
+          cenaban con él miente.
+        </p>
+        <p class="ai-dialog-text">
+          <strong>Tu papel:</strong> eres el ayudante del detective Mora. Él
+          lleva el caso; <strong>tú haces las preguntas</strong>.
+        </p>
+        <ol class="help-steps">
+          <li>Abajo, elige a quién escribir: <strong>Mora</strong>, <strong>Lucía</strong> (socia), <strong>Hugo</strong> (camarero) o <strong>Carmen</strong> (pareja).</li>
+          <li>Escribe tu pregunta como en WhatsApp y pulsa <strong>Enviar</strong>. Por ejemplo: «¿Dónde estabas a las 22:10?».</li>
+          <li>Cada respuesta puede darte una <strong>pista</strong>. Busca contradicciones y confróntalas.</li>
+          <li>Si te atascas, escribe a <strong>Mora</strong>: te dirá por dónde seguir.</li>
+        </ol>
+        <label class="ai-field" id="helpPasswordField" hidden>
+          <span>Contraseña del juego (te la da quien te pasó el enlace)</span>
+          <input id="helpPassword" type="password" autocomplete="off" />
+        </label>
+        <div class="ai-dialog-actions">
+          <button class="ask-send" type="submit" id="helpStart">Empezar</button>
         </div>
       </form>
     </dialog>

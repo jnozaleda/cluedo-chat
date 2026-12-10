@@ -31,6 +31,12 @@
   const aiDialogStatus = document.getElementById("aiDialogStatus");
   const aiTestBtn = document.getElementById("aiTest");
   const aiOffBtn = document.getElementById("aiOff");
+  const helpBtn = document.getElementById("helpBtn");
+  const helpDialog = document.getElementById("helpDialog");
+  const helpForm = document.getElementById("helpForm");
+  const helpPasswordField = document.getElementById("helpPasswordField");
+  const helpPassword = document.getElementById("helpPassword");
+  const HELP_SEEN_KEY = "cluedo-chat-help-seen";
 
   // v2: modo 100% abierto (las partidas guardadas del modo con botones no sirven).
   const STORAGE_KEY = "cluedo-chat-v2";
@@ -49,6 +55,7 @@
   let timers = [];
   let playing = false;
   let ai = loadAi();
+  takePasswordFromLink();
   let aiBusy = false;
   let aiController = null;
 
@@ -379,7 +386,12 @@
       casePreviewEl.textContent = "El detective Mora te ha añadido al grupo…";
       caseTimeEl.textContent = "ahora";
       caseBadgeEl.textContent = "1";
-      playNode(state.nodeId, 0);
+      if (!helpSeen()) {
+        // Primera visita: primero la explicación, luego empieza la intro.
+        openHelp(() => playNode(state.nodeId, 0));
+      } else {
+        playNode(state.nodeId, 0);
+      }
       return;
     }
 
@@ -432,6 +444,25 @@
       password: typeof saved.password === "string" ? saved.password : "",
       off: !!saved.off
     };
+  }
+
+  // Enlace con la contraseña incluida (…/?clave=XXXX): se guarda y se quita
+  // de la barra de direcciones, para que el jugador no tenga que escribirla.
+  function takePasswordFromLink() {
+    try {
+      const url = new URL(window.location.href);
+      const fromHash = new URLSearchParams(url.hash.replace(/^#/, ""));
+      const clave = url.searchParams.get("clave") || fromHash.get("clave");
+      if (!clave) return;
+      ai.password = clave;
+      ai.off = false;
+      saveAi();
+      url.searchParams.delete("clave");
+      if (fromHash.has("clave")) url.hash = "";
+      history.replaceState(null, "", url.toString());
+    } catch {
+      // ignore
+    }
   }
 
   function saveAi() {
@@ -610,6 +641,9 @@
 
   function openAiDialog(message) {
     aiEndpointInput.value = ai.endpoint || "";
+    // Si el enlace ya viene configurado, no hace falta enseñarlo al jugador.
+    document.getElementById("aiEndpointField").hidden =
+      !!CONFIG.aiEndpoint && ai.endpoint === CONFIG.aiEndpoint;
     aiPasswordInput.value = ai.password || "";
     aiDialogStatus.textContent =
       typeof message === "string"
@@ -638,6 +672,53 @@
       aiDialogStatus.textContent = "No se pudo conectar. Revisa el enlace.";
     }
   }
+
+  // ---------------------------------------------------------------------
+  // "Cómo se juega": se abre sola la primera vez y con el botón "?".
+  // ---------------------------------------------------------------------
+  let afterHelp = null;
+
+  function helpSeen() {
+    try {
+      return localStorage.getItem(HELP_SEEN_KEY) === "1";
+    } catch {
+      return false;
+    }
+  }
+
+  function openHelp(then) {
+    afterHelp = typeof then === "function" ? then : null;
+    const needsPassword = aiEnabled() && !ai.password;
+    helpPasswordField.hidden = !needsPassword;
+    helpPassword.value = "";
+    if (typeof helpDialog.showModal === "function") {
+      helpDialog.showModal();
+    } else {
+      finishHelp();
+    }
+  }
+
+  function finishHelp() {
+    try {
+      localStorage.setItem(HELP_SEEN_KEY, "1");
+    } catch {
+      // ignore
+    }
+    const pw = helpPassword.value.trim();
+    if (pw) {
+      ai.password = pw;
+      ai.off = false;
+      saveAi();
+      renderAiButton();
+      updateAskRow(isWaitingForUser());
+    }
+    const then = afterHelp;
+    afterHelp = null;
+    if (then) then();
+  }
+
+  helpBtn.addEventListener("click", () => openHelp());
+  helpDialog.addEventListener("close", finishHelp);
 
   populateAskTargets();
   renderAiButton();
