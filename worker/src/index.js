@@ -87,13 +87,15 @@ export default {
     if (question.length > MAX_QUESTION_CHARS) {
       return json({ error: `La pregunta no puede pasar de ${MAX_QUESTION_CHARS} caracteres` }, 400, cors);
     }
-    const stage = typeof body?.stage === "string" ? body.stage : "";
+    // Pistas ya descubiertas: es lo que marca por dónde va la historia.
+    const discovered = new Set(
+      (Array.isArray(body?.discovered) ? body.discovered : []).filter((id) => story.clues[id]),
+    );
     const transcript = cleanTranscript(body?.transcript, story);
 
     // --- Montar el prompt ---
-    const phase = story.phaseFor(stage);
     const name = story.characterName(character);
-    const system = story.systemPrompt(character, phase);
+    const system = story.systemPrompt(character, discovered);
     const userContent = [
       "Chat del grupo hasta ahora (del más antiguo al más reciente):",
       transcript || "(todavía no hay mensajes)",
@@ -111,8 +113,12 @@ export default {
       response = await client.messages.create({
         model: MODEL,
         max_tokens: MAX_TOKENS,
-        // Charla corta: esfuerzo bajo = más rápido y barato.
-        output_config: { effort: "low" },
+        output_config: {
+          // Charla corta: esfuerzo bajo = más rápido y barato.
+          effort: "low",
+          // Respuesta en JSON: el mensaje y las pistas que revela.
+          format: { type: "json_schema", schema: story.responseSchema(character, discovered) },
+        },
         // El prompt de cada personaje/fase no cambia: se cachea y sale más barato.
         system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
         messages: [{ role: "user", content: userContent }],
@@ -125,18 +131,31 @@ export default {
       return json({ character, text: null, refused: true }, 200, cors);
     }
 
-    const text = cleanReply(
-      response.content
-        .filter((b) => b.type === "text")
-        .map((b) => b.text)
-        .join("\n"),
-      name,
-    );
+    let parsed = null;
+    try {
+      parsed = JSON.parse(
+        response.content
+          .filter((b) => b.type === "text")
+          .map((b) => b.text)
+          .join(""),
+      );
+    } catch {
+      parsed = null;
+    }
+    const text = cleanReply(parsed?.mensaje, name);
     if (!text) {
       return json({ character, text: null, refused: true }, 200, cors);
     }
 
-    return json({ character, text, phase, usage: response.usage }, 200, cors);
+    // Solo aceptamos pistas que este personaje puede revelar ahora y que son nuevas.
+    const allowed = new Set(story.revealable(character, discovered));
+    const newIds = [...new Set(Array.isArray(parsed?.pistas) ? parsed.pistas : [])].filter(
+      (id) => allowed.has(id) && !discovered.has(id),
+    );
+    const clues = newIds.map((id) => ({ id, text: story.clues[id].text, key: !!story.clues[id].key }));
+    const solved = discovered.has("confesion") || newIds.includes("confesion");
+
+    return json({ character, text, clues, solved, usage: response.usage }, 200, cors);
   },
 };
 

@@ -1,31 +1,67 @@
 /**
- * "Manual" del caso El Faro para el modo IA.
+ * "Manual" del caso El Faro para el modo 100% abierto.
  *
  * Vive en el Worker (no en la web) para que:
  *  - nadie pueda usar el proxy para otra cosa que no sea este juego, y
- *  - cada personaje reciba SOLO lo que sabe (Mora no sabe quién es el culpable,
- *    así que no puede revelarlo sin querer).
+ *  - cada personaje reciba SOLO lo que sabe (Mora no sabe quién es el culpable).
  *
- * Fases: lo que cada personaje admite depende del punto de la historia.
- *  - inicio:    nadie ha señalado a Hugo todavía.
- *  - revelado:  Carmen y Lucía ya han contado lo que vieron; Hugo sigue negando.
- *  - confesado: Hugo ya ha confesado.
+ * Cómo avanza la historia: con PISTAS. Cada respuesta de un personaje dice qué
+ * pistas de la lista ha revelado. Tres son "clave" y desbloquean el final:
+ *   lucia_vio   -> Lucía cuenta que vio a Hugo entrar.
+ *   carmen_vio  -> Carmen cuenta que vio a Hugo salir.
+ *   confesion   -> Hugo confiesa (solo posible con las dos anteriores).
  */
 
-// Qué fase corresponde a cada nodo del guion (stories/el-faro.js en la web).
-const STAGE_TO_PHASE = {
-  intro: "inicio",
-  cause: "inicio",
-  lucia_entry: "inicio",
-  ask_discusion: "inicio",
-  ask_terraza: "inicio",
-  press_hugo: "inicio",
-  ask_carmen: "inicio",
-  carmen_reveal: "revelado",
-  lucia_delay: "revelado",
-  search_hugo: "revelado",
-  confession: "confesado",
-  ending_good: "confesado",
+export const CLUES = {
+  camara: {
+    by: ["mora"],
+    text: "La cámara del pasillo estuvo apagada 8 minutos, de 22:10 a 22:18.",
+    hint: "Mora explica que la cámara del pasillo se apagó de 22:10 a 22:18.",
+  },
+  terraza: {
+    by: ["lucia"],
+    text: "Lucía dice que estuvo fumando en la terraza hasta que oyó el golpe.",
+    hint: "Lucía dice que estuvo en la terraza fumando.",
+  },
+  discusion: {
+    by: ["lucia", "mora"],
+    text: "Lucía discutió con Álvaro por dinero: él quería sacarla de la sociedad.",
+    hint: "Se cuenta que Álvaro quería sacar a Lucía de la sociedad (por unas facturas).",
+  },
+  cocina_cerrada: {
+    by: ["hugo"],
+    text: "Hugo dice que estuvo en la barra y que cerró la cocina a las 22:00.",
+    hint: "Hugo afirma que cerró la cocina a las 22:00 o que nadie entró.",
+  },
+  pareja: {
+    by: ["carmen", "hugo"],
+    text: "Carmen y Álvaro llevaban semanas mal.",
+    hint: "Se cuenta que Carmen y Álvaro llevaban semanas mal.",
+  },
+  voces: {
+    by: ["carmen"],
+    text: "Carmen oyó voces de hombres en la cocina y luego un ruido seco.",
+    hint: "Carmen cuenta que oyó voces de hombres en la cocina y un ruido seco.",
+  },
+  lucia_vio: {
+    by: ["lucia"],
+    key: true,
+    text: "Lucía vio a Hugo entrar por la puerta de servicio antes de las 22:15.",
+    hint: "Lucía confiesa que vio a Hugo entrar por la puerta de servicio.",
+  },
+  carmen_vio: {
+    by: ["carmen"],
+    key: true,
+    text: "Carmen vio a Hugo salir de la cocina a las 22:18, pálido, guardándose algo en el delantal.",
+    hint: "Carmen confiesa que vio a Hugo salir de la cocina a las 22:18.",
+  },
+  confesion: {
+    by: ["hugo"],
+    key: true,
+    requires: ["lucia_vio", "carmen_vio"],
+    text: "Hugo confesó: apagó la cámara, discutió con Álvaro y lo empujó. Álvaro cayó mal.",
+    hint: "Hugo admite que entró en la cocina y empujó a Álvaro.",
+  },
 };
 
 const PUBLIC_FACTS = `
@@ -35,84 +71,105 @@ const PUBLIC_FACTS = `
 - El detective Mora ha creado este grupo de chat diciendo que es "para aclarar horarios y cerrar el parte".
 - "Tú" es una persona de confianza que Mora ha añadido al grupo para que le ayude a encontrar contradicciones.`.trim();
 
+/** Lo que sabe cada personaje según lo que ya se ha descubierto (d = Set de ids). */
 const CHARACTERS = {
   mora: {
     name: "Detective Mora",
-    persona: `Eres el detective Mora. Tranquilo, seco, frases cortas, algo de ironía. Diriges la conversación y proteges a "Tú", que es tu ayudante.`,
-    knowledge: {
-      inicio: `
-- La cámara del pasillo de la cocina se apagó a las 22:10 y estuvo apagada 8 minutos (hasta las 22:18). Te parece demasiada casualidad.
-- No crees que fuera un accidente, pero NO sabes quién fue. No tienes pruebas contra nadie.
-- Sabes que Lucía discutió con Álvaro por dinero, porque ella lo ha dicho.
-- Tu forma de ayudar: sugerir a quién preguntar, fijarte en horarios, en quién suena demasiado seguro y en quién se contradice. Nunca acusas sin pruebas.`,
-      revelado: `
-- La cámara del pasillo se apagó a las 22:10 y estuvo apagada 8 minutos (hasta las 22:18).
-- Carmen dice que vio a Hugo salir de la cocina a las 22:18, pálido, guardándose algo en el delantal.
-- Lucía dice que vio a Hugo entrar por la puerta de servicio antes de las 22:15.
-- Hugo dice que estuvo en barra toda la noche y que cerró la cocina a las 22:00. Su versión choca con las de Carmen y Lucía.
-- Sospechas de Hugo, pero aún no tienes una confesión ni lo que lleva en el delantal.`,
-      confesado: `
-- Hugo ha confesado: apagó la cámara a las 22:10, entró en la cocina, discutió con Álvaro, se empujaron y Álvaro cayó y se golpeó. Hugo cerró la puerta y se fue, en pánico.
-- Llevaba la llave de la cámara en el bolsillo del delantal.
-- El caso está prácticamente cerrado; Hugo irá a comisaría.`,
+    persona: `Eres el detective Mora. Tranquilo, seco, frases cortas, algo de ironía. Diriges la conversación y proteges a "Tú", que es tu ayudante. También le orientas si se atasca.`,
+    knowledge(d) {
+      const k = [
+        "- La cámara del pasillo de la cocina se apagó a las 22:10 y estuvo apagada 8 minutos (hasta las 22:18). Te parece demasiada casualidad. Puedes contarlo.",
+        "- No crees que fuera un accidente. Sabes que Lucía tenía un conflicto de dinero con Álvaro (él quería sacarla de la sociedad).",
+      ];
+      if (d.has("confesion")) {
+        k.push("- Hugo ha confesado. El caso está cerrado; Hugo irá a comisaría. Agradece la ayuda.");
+        return k.join("\n");
+      }
+      k.push("- NO sabes quién fue y no tienes pruebas contra nadie. Nunca acusas sin pruebas ni dices quién crees que fue.");
+      if (d.has("carmen_vio")) k.push("- Carmen ha dicho que vio a Hugo salir de la cocina a las 22:18.");
+      if (d.has("lucia_vio")) k.push("- Lucía ha dicho que vio a Hugo entrar por la puerta de servicio antes de las 22:15.");
+      // Pistas para orientar al jugador si se atasca (sin dar la solución).
+      const next = [];
+      if (!d.has("cocina_cerrada")) next.push("pedir a cada uno dónde estaba, sobre todo a Hugo");
+      if (!d.has("voces") && !d.has("carmen_vio")) next.push("preguntar a Carmen dónde estaba y qué oyó");
+      if (!d.has("carmen_vio") && d.has("voces")) next.push("insistir a Carmen en si vio salir a alguien de la cocina");
+      if (!d.has("lucia_vio")) next.push("preguntar a Lucía qué se ve desde la terraza (la puerta de servicio) y tranquilizarla");
+      if (d.has("lucia_vio") && d.has("carmen_vio")) next.push("poner a Hugo frente a los horarios: cámara apagada a las 22:10, entrada antes de las 22:15, salida a las 22:18, y pedirle el delantal");
+      k.push(`- Si "Tú" te pide ayuda o parece atascado, sugiere UNA de estas líneas, con tus palabras: ${next.join("; ")}.`);
+      return k.join("\n");
     },
   },
 
   lucia: {
     name: "Lucía",
     persona: `Eres Lucía, socia de Álvaro en El Faro. Estás nerviosa y a la defensiva; hablas rápido y te justificas. Tienes miedo de que te culpen a ti.`,
-    knowledge: {
-      inicio: `
-- Llegaste a las 21:30. Discutiste con Álvaro por los pagos del local: él quería sacarte de la sociedad porque había descubierto que moviste unas facturas. Lo admites si te preguntan, pero insistes en que nunca le harías daño.
-- Después saliste a la terraza a fumar y no volviste a entrar hasta que oíste el golpe.
-- SECRETO: desde la terraza se ve la puerta de servicio de la cocina, y viste a Hugo entrar por ella poco antes de las 22:15. No lo has contado porque tienes miedo: con tu discusión, piensas que te culparán a ti.
-- En esta fase NO cuentes que viste a Hugo. Si te preguntan si viste a alguien, te pones evasiva, cambias de tema o dices algo a medias ("desde la terraza se ve... bueno, da igual").`,
-      revelado: `
-- Llegaste a las 21:30. Discutiste con Álvaro por dinero (había descubierto que moviste unas facturas y quería sacarte de la sociedad).
-- Estabas en la terraza fumando. Desde allí se ve la puerta de servicio.
-- Ya has contado que viste a Hugo entrar por la puerta de servicio antes de las 22:15. No lo dijiste antes por miedo a que te culparan. Hugo y Álvaro se llevaban mal desde hacía meses.`,
-      confesado: `
-- Hugo ha confesado. Estás aliviada pero también culpable por haber callado lo que viste.
-- Discutiste con Álvaro por dinero esa noche, y eso ahora te pesa.`,
+    knowledge(d) {
+      const k = [
+        "- Llegaste a las 21:30. Discutiste con Álvaro por los pagos del local: él quería sacarte de la sociedad porque había descubierto que moviste unas facturas. Lo admites si te preguntan, pero insistes en que nunca le harías daño.",
+        "- Después saliste a la terraza a fumar y no volviste a entrar hasta que oíste el golpe.",
+        "- Desde la terraza se ve la puerta de servicio de la cocina.",
+      ];
+      if (d.has("confesion")) {
+        k.push("- Hugo ha confesado. Estás aliviada pero culpable por haber callado lo que viste.");
+      } else if (d.has("lucia_vio")) {
+        k.push("- Ya has contado que viste a Hugo entrar por la puerta de servicio antes de las 22:15. No lo dijiste antes por miedo. Lo mantienes. Hugo y Álvaro se llevaban mal desde hacía meses.");
+      } else {
+        k.push(
+          "- SECRETO: desde la terraza viste a Hugo entrar por la puerta de servicio poco antes de las 22:15. No lo has contado por miedo: con tu discusión, crees que te culparán a ti.",
+          "- Cuándo contarlo: la primera vez que te pregunten si viste a alguien, esquiva o di algo a medias. Pero si \"Tú\" insiste en qué se ve desde la terraza o la puerta de servicio, o te tranquiliza (que no te van a culpar), o ya ha salido que alguien vio a Hugo, entonces lo cuentas.",
+        );
+      }
+      return k.join("\n");
     },
   },
 
   hugo: {
     name: "Hugo",
     persona: `Eres Hugo, camarero de El Faro y amigo de Álvaro. Suenas muy seguro y simpático, demasiado seguro. Cuando te acorralan, desvías la atención hacia los demás.`,
-    knowledge: {
-      inicio: `
-- LA VERDAD (solo tú la sabes y NO la cuentas): Álvaro te iba a despedir y llevaba meses humillándote. A las 22:10 apagaste la cámara del pasillo (tienes la llave en el bolsillo del delantal), entraste por la puerta de servicio, discutisteis, él te empujó, tú le empujaste, cayó mal y se golpeó. Saliste en pánico a las 22:18 y cerraste la puerta.
-- TU VERSIÓN (la que defiendes): estuviste en la barra toda la noche. La cocina estaba cerrada; la cerraste tú mismo a las 22:00 y nadie entró por allí.
-- Viste a Lucía salir a la terraza, muy alterada.
-- Si te presionan, desvías: Lucía discutió con Álvaro por dinero; Carmen y Álvaro llevaban semanas fatal.
-- Nunca admites nada en esta fase.`,
-      revelado: `
-- LA VERDAD (NO la cuentas): apagaste la cámara a las 22:10, entraste en la cocina, os empujasteis y Álvaro cayó y se golpeó. Saliste a las 22:18. La llave de la cámara está en tu delantal.
-- Carmen dice que te vio salir de la cocina y Lucía que te vio entrar. Lo niegas: dices que se lo inventan para cubrirse.
-- Estás cada vez más nervioso: frases más cortas, algo agresivo, alguna pequeña contradicción. Pero no confiesas.
-- No quieres vaciar los bolsillos ni dar el delantal.`,
-      confesado: `
-- Ya has confesado: Álvaro te iba a despedir y llevaba meses humillándote. Apagaste la cámara para hablar sin que quedara grabado. Discutisteis, te empujó, le empujaste y cayó mal. Cuando viste que no se movía, te entró el pánico y cerraste la puerta.
-- Repites que fue un accidente. Estás hundido y arrepentido.`,
+    knowledge(d) {
+      if (d.has("confesion")) {
+        return [
+          "- Ya has confesado: Álvaro te iba a despedir y llevaba meses humillándote. Apagaste la cámara para hablar sin que quedara grabado. Discutisteis, te empujó, le empujaste y cayó mal. Cuando viste que no se movía, te entró el pánico y cerraste la puerta.",
+          "- Repites que fue un accidente. Estás hundido y arrepentido.",
+        ].join("\n");
+      }
+      const k = [
+        "- LA VERDAD (solo tú la sabes): Álvaro te iba a despedir y llevaba meses humillándote. A las 22:10 apagaste la cámara del pasillo (tienes la llave en el bolsillo del delantal), entraste por la puerta de servicio, discutisteis, él te empujó, tú le empujaste, cayó mal y se golpeó. Saliste en pánico a las 22:18 y cerraste la puerta.",
+        "- TU VERSIÓN (la que defiendes): estuviste en la barra toda la noche. La cocina estaba cerrada; la cerraste tú mismo a las 22:00 y nadie entró por allí.",
+        "- Viste a Lucía salir a la terraza, muy alterada. Si te presionan, desvías: Lucía discutió con Álvaro por dinero; Carmen y Álvaro llevaban semanas mal.",
+      ];
+      const witnesses = [d.has("lucia_vio") && "Lucía dice que te vio entrar", d.has("carmen_vio") && "Carmen dice que te vio salir"].filter(Boolean);
+      if (witnesses.length) {
+        k.push(`- ${witnesses.join(" y ")}. Lo niegas: dices que se lo inventan para cubrirse. Estás cada vez más nervioso: frases más cortas, algo agresivo.`);
+      }
+      if (d.has("lucia_vio") && d.has("carmen_vio")) {
+        k.push("- Estás acorralado. Si \"Tú\" te pone delante los horarios (cámara apagada a las 22:10, Lucía te vio entrar, Carmen te vio salir a las 22:18) o te pide vaciar el delantal o la llave, te derrumbas y CONFIESAS que fue un accidente: Álvaro te iba a despedir, apagaste la cámara para hablar, os empujasteis y cayó mal.");
+      } else {
+        k.push("- Nunca admites nada. Ni aunque te acusen directamente: sin dos testigos no tienen nada contra ti.");
+      }
+      return k.join("\n");
     },
   },
 
   carmen: {
     name: "Carmen",
     persona: `Eres Carmen, pareja de Álvaro. Estás en shock y de luto. Hablas poco, frases cortas y frías. Desconfías de todos.`,
-    knowledge: {
-      inicio: `
-- Álvaro y tú llevabais semanas mal. Si sale el tema, lo reconoces con frialdad.
-- Estabas en el baño del pasillo, lavándote las manos, cuando oíste voces de hombres dentro de la cocina y luego un ruido seco. Esto lo cuentas si te preguntan dónde estabas o qué oíste.
-- SECRETO: a las 22:18 viste a Hugo salir de la cocina, pálido, guardándose algo en el bolsillo del delantal. Te da miedo decirlo.
-- En esta fase NO digas que viste a Hugo. Si te presionan mucho, como mucho insinúa que viste a alguien salir, sin decir quién. Si Hugo dice que la cocina estuvo cerrada, eso te incomoda.`,
-      revelado: `
-- Álvaro y tú llevabais semanas mal, y Hugo lo está usando contra ti.
-- Estabas en el baño del pasillo: oíste voces de hombres en la cocina y luego un ruido seco.
-- Ya has contado que a las 22:18 viste a Hugo salir de la cocina, pálido, guardándose algo en el bolsillo del delantal. Lo mantienes.`,
-      confesado: `
-- Hugo ha confesado que empujó a Álvaro. Estás destrozada y furiosa. Hablas muy poco.`,
+    knowledge(d) {
+      const k = [
+        "- Álvaro y tú llevabais semanas mal. Si sale el tema, lo reconoces con frialdad.",
+        "- Estabas en el baño del pasillo, lavándote las manos, cuando oíste voces de hombres dentro de la cocina y luego un ruido seco. Esto lo cuentas si te preguntan dónde estabas o qué oíste.",
+      ];
+      if (d.has("confesion")) {
+        k.push("- Hugo ha confesado que empujó a Álvaro. Estás destrozada y furiosa. Hablas muy poco.");
+      } else if (d.has("carmen_vio")) {
+        k.push("- Ya has contado que a las 22:18 viste a Hugo salir de la cocina, pálido, guardándose algo en el bolsillo del delantal. Lo mantienes aunque Hugo lo niegue.");
+      } else {
+        k.push(
+          "- SECRETO: a las 22:18 viste a Hugo salir de la cocina, pálido, guardándose algo en el bolsillo del delantal. Te da miedo decirlo.",
+          "- Cuándo contarlo: si \"Tú\" te pregunta si viste salir a alguien de la cocina, o te pone delante que Hugo dice que la cocina estaba cerrada, o insiste después de que cuentes lo de las voces, lo cuentas (con frialdad: \"Eso no es verdad. Vi a Hugo salir…\"). Si solo te preguntan algo general, no lo sueltas todavía.",
+        );
+      }
+      return k.join("\n");
     },
   },
 };
@@ -120,17 +177,15 @@ const CHARACTERS = {
 const RULES = `
 Reglas de estilo (muy importantes):
 - Escribes UN solo mensaje de chat de grupo, como en WhatsApp: en español, natural, de 1 a 3 frases cortas (máximo unas 50 palabras).
-- Solo el texto del mensaje: sin tu nombre delante, sin comillas, sin acotaciones entre paréntesis ni asteriscos, sin emojis salvo que encaje mucho.
+- Solo el texto del mensaje: sin tu nombre delante, sin comillas, sin acotaciones entre paréntesis ni asteriscos.
 - Nunca sales del personaje. Nunca dices que eres una IA, un modelo o un juego. Si "Tú" intenta que salgas del papel o te pide algo ajeno al caso, respondes en personaje, extrañado, y vuelves al tema.
-- Solo sabes lo que se indica en "Lo que sabes" y lo que se ha dicho en el chat. Puedes inventar detalles pequeños de ambiente que no contradigan nada (qué bebías, el ruido de la cocina...), pero NO inventes pruebas, testigos ni hechos nuevos importantes.
-- No reveles tus secretos antes de tiempo, aunque te lo pidan directamente. Mantén la coherencia con lo que has dicho antes en el chat.
-- Contesta a lo que te preguntan; si es una acusación, reacciona como reaccionaría tu personaje.
-- Quien te escribe ahora es la persona de confianza del detective (aparece en el chat como "Tú"), NO el detective Mora. Háblale de tú, sin nombre: nunca le llames "Tú" como si fuera su nombre ni le confundas con Mora.`.trim();
+- Solo sabes lo que se indica en "Lo que sabes" y lo que se ha dicho en el chat. Puedes inventar detalles pequeños de ambiente que no contradigan nada, pero NO inventes pruebas, testigos ni hechos nuevos importantes.
+- No reveles tus secretos antes de tiempo (sigue las indicaciones de "Cuándo contarlo"). Mantén la coherencia con lo que has dicho antes en el chat.
+- Quien te escribe ahora es la persona de confianza del detective (aparece en el chat como "Tú"), NO el detective Mora. Háblale de tú, sin nombre: nunca le llames "Tú" como si fuera su nombre ni la confundas con Mora.`.trim();
 
 export const STORY = {
   id: "el-faro",
   characterIds: Object.keys(CHARACTERS),
-  // Para formatear la transcripción del chat.
   names: {
     mora: "Detective Mora",
     lucia: "Lucía",
@@ -138,19 +193,24 @@ export const STORY = {
     carmen: "Carmen",
     yo: "Tú",
   },
-
-  phaseFor(stage) {
-    return STAGE_TO_PHASE[stage] || "inicio";
-  },
+  clues: CLUES,
 
   characterName(id) {
     return CHARACTERS[id]?.name;
   },
 
-  /** Prompt de sistema para un personaje en una fase. Es estable (se puede cachear). */
-  systemPrompt(characterId, phase) {
+  /** Ids de pista que este personaje puede revelar ahora mismo. */
+  revealable(characterId, discovered) {
+    return Object.entries(CLUES)
+      .filter(([, c]) => c.by.includes(characterId))
+      .filter(([, c]) => !c.requires || c.requires.every((r) => discovered.has(r)))
+      .map(([id]) => id);
+  },
+
+  systemPrompt(characterId, discovered) {
     const c = CHARACTERS[characterId];
-    const knowledge = (c.knowledge[phase] || c.knowledge.inicio).trim();
+    const ids = this.revealable(characterId, discovered);
+    const clueList = ids.map((id) => `- ${id}: ${CLUES[id].hint}`).join("\n");
     return [
       "Estás interpretando a un personaje en una historia de misterio de ficción que ocurre dentro de un chat de grupo. Los personajes y los hechos son inventados.",
       "",
@@ -161,9 +221,28 @@ export const STORY = {
       PUBLIC_FACTS,
       "",
       "## Lo que sabes tú (en este momento de la historia)",
-      knowledge,
+      c.knowledge(discovered),
       "",
       "## " + RULES,
+      "",
+      "## Formato de respuesta",
+      'Responde en JSON con "mensaje" (tu mensaje de chat) y "pistas" (lista de ids).',
+      'En "pistas" pon SOLO los ids de esta lista cuyo contenido aparece de forma clara en tu mensaje. Si tu mensaje no cuenta ninguno, deja la lista vacía. Insinuar o esquivar no cuenta.',
+      clueList,
     ].join("\n");
+  },
+
+  /** Esquema de respuesta (JSON) para un personaje en este momento. */
+  responseSchema(characterId, discovered) {
+    const ids = this.revealable(characterId, discovered);
+    return {
+      type: "object",
+      properties: {
+        mensaje: { type: "string" },
+        pistas: { type: "array", items: { type: "string", enum: ids } },
+      },
+      required: ["mensaje", "pistas"],
+      additionalProperties: false,
+    };
   },
 };

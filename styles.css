@@ -1071,7 +1071,7 @@ button {
   }
   .chat-avatar,
   .chat-subtitle,
-  .speed-label {
+  .speed-control {
     display: none;
   }
   .chat-header-left {
@@ -1146,9 +1146,6 @@ button {
 }
 
 @media (max-width: 360px) {
-  .speed-control {
-    display: none;
-  }
   .chat-title {
     font-size: 20px;
   }
@@ -1163,4 +1160,10 @@ button {
   .speed-select {
     font-size: 16px;
   }
+}
+
+/* Pistas clave (las que desbloquean el final) */
+.clue.key {
+  font-weight: 600;
+  color: var(--ink);
 }

@@ -3,7 +3,8 @@
 Prototipo estático (GitHub Pages) de una historia de ficción interactiva que ocurre dentro de un chat grupal.
 
 - **Caso incluido:** `El Faro` (misterio tipo Cluedo)
-- **Mecánica:** guion por nodos (beats) + decisiones del usuario + pistas + ritmo configurable
+- **Mecánica:** chat 100% abierto: escribes a quien quieras y los personajes responden con IA (Claude). La historia avanza cuando descubres pistas.
+- **Modo IA necesario:** sin el Worker y la contraseña no se puede jugar
 - **Modos:** tiempo realista / rápido (demo) / instantáneo
 - **Estado:** se guarda en `localStorage` (puedes reiniciar el caso)
 
@@ -27,22 +28,22 @@ Abre `http://localhost:8765`.
 
 - `index.html` — interfaz de chat
 - `styles.css` — estilos
-- `app.js` — motor (reproduce beats, guarda progreso, ritmo, pistas)
-- `stories/el-faro.js` — guion del caso en formato de grafo de nodos
+- `app.js` — motor (reproduce la intro y el final, envía tus preguntas, guarda progreso y pistas)
+- `stories/el-faro.js` — intro y final del caso (lo que se ve en el chat)
 - `config.js` — dirección pública del Worker de IA (sin secretos)
-- `worker/` — intermediario con Claude; `worker/src/stories/el-faro.js` es lo que sabe cada personaje
+- `worker/` — intermediario con Claude; `worker/src/stories/el-faro.js` es el "cerebro" del caso: qué sabe cada personaje, qué pistas existen y cuándo puede revelarlas
 
 ## Cómo editar/crear un caso
 
-Cada caso es un objeto `window.STORY` con:
-- `characters`: personajes (`name`, `color`, `initial`)
-- `start`: nodo inicial
-- `nodes`: nodos con
-  - `messages`: mensajes `{ from, text, delay }`
-  - `choices`: opciones `{ text, next, clue }` (la respuesta del usuario se muestra automáticamente)
-  - `end`: cierre `{ title, text }` (opcional)
+Un caso tiene dos partes:
 
-Para añadir otro caso, crea `stories/mi-caso.js` y cárgalo en `index.html`.
+1. **En la web** (`stories/mi-caso.js`): un objeto `window.STORY` con
+   - `characters`: personajes (`name`, `color`, `initial`)
+   - `start`: nodo de la intro
+   - `nodes`: `intro` y `ending_good`, cada uno con `messages` `{ from, text, delay }`; la intro lleva `system` (aviso final) y el final lleva `end` `{ title, text }`
+2. **En el Worker** (`worker/src/stories/mi-caso.js`): la lista de pistas (quién puede revelar cada una, cuáles son clave y cuáles necesitan otras antes) y lo que sabe cada personaje según las pistas que ya tienes. El caso se resuelve cuando aparece la pista de la confesión.
+
+Carga el archivo de la web en `index.html` y registra el del Worker en `worker/src/index.js`.
 
 ## Nota
 
@@ -50,8 +51,12 @@ Esto es una demo de ficción. Los personajes y hechos no son reales. El “tiemp
 
 ## Modo IA (con Claude)
 
-Además del guion, puedes escribir **preguntas libres** a los personajes. Responden en su papel con Claude (Haiku 5.5). Cada personaje solo sabe lo que sabría en ese punto de la historia, así que no destripan el caso. El guion, las pistas y el final siguen igual.
+No hay opciones prefijadas: eliges a quién escribir y preguntas lo que quieras. Responden en su papel con Claude (Haiku 5.5).
+
+- Cada pista la puede revelar solo cierto personaje, y solo si le preguntas bien (por ejemplo, presionando o tranquilizando).
+- Hugo solo confiesa cuando ya tienes a los dos testigos. Así no se puede "saltar" el caso.
+- Si te atascas, pregunta a la detective Mora: te orienta según lo que ya has descubierto.
 
 - La clave de Claude **no** está en la web: la guarda un Worker de Cloudflare que hace de intermediario. Instrucciones en [worker/README.md](./worker/README.md).
 - Después, pon la dirección del Worker en [`config.js`](./config.js), o pégala en el botón **IA** de la web junto con la contraseña.
-- Sin configurar, el juego funciona exactamente igual que antes.
+- Sin configurar, solo se ve la intro: para jugar hace falta el modo IA.

@@ -32,7 +32,8 @@
   const aiTestBtn = document.getElementById("aiTest");
   const aiOffBtn = document.getElementById("aiOff");
 
-  const STORAGE_KEY = "cluedo-chat-v1";
+  // v2: modo 100% abierto (las partidas guardadas del modo con botones no sirven).
+  const STORAGE_KEY = "cluedo-chat-v2";
   const SPEEDS = {
     real: { factor: 1, minDelay: 900, typingMs: 1400 },
     fast: { factor: 0.15, minDelay: 350, typingMs: 700 },
@@ -69,7 +70,10 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return defaultState();
       const parsed = JSON.parse(raw);
-      return { ...defaultState(), ...parsed };
+      const loaded = { ...defaultState(), ...parsed };
+      if (!story.nodes[loaded.nodeId]) return defaultState();
+      if (!Array.isArray(loaded.clues)) loaded.clues = [];
+      return loaded;
     } catch {
       return defaultState();
     }
@@ -105,10 +109,27 @@
   }
 
   function scrollToBottom(smooth) {
-    const behavior = smooth ? "smooth" : "auto";
+    const behavior = smooth && speedCfg().factor !== 0 ? "smooth" : "auto";
+    stickToBottom = true;
     requestAnimationFrame(() => {
       chatBody.scrollTo({ top: chatBody.scrollHeight, behavior });
     });
+  }
+
+  // Si estás viendo el final del chat, se queda pegado al final aunque cambie
+  // el tamaño (aparece el teclado del móvil, cambia la zona de abajo...).
+  let stickToBottom = true;
+  chatBody.addEventListener(
+    "scroll",
+    () => {
+      stickToBottom = chatBody.scrollHeight - chatBody.clientHeight - chatBody.scrollTop < 60;
+    },
+    { passive: true }
+  );
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(() => {
+      if (stickToBottom) chatBody.scrollTop = chatBody.scrollHeight;
+    }).observe(chatBody);
   }
 
   function setStatus(text, live) {
@@ -133,8 +154,8 @@
     }
     state.clues.forEach((clue) => {
       const li = document.createElement("li");
-      li.className = "clue";
-      li.textContent = clue;
+      li.className = "clue" + (clue.key ? " key" : "");
+      li.textContent = clue.text;
       cluesEl.appendChild(li);
     });
   }
@@ -205,10 +226,16 @@
     scrollToBottom(false);
   }
 
-  function addClue(clue) {
-    if (!clue) return;
-    if (state.clues.includes(clue)) return;
-    state.clues.push(clue);
+  // Añade las pistas nuevas que devuelve el Worker y las avisa en el chat
+  // (en el móvil el panel de pistas no se ve).
+  function addClues(list) {
+    if (!Array.isArray(list)) return;
+    list.forEach((clue) => {
+      if (!clue || !clue.id || state.clues.some((c) => c.id === clue.id)) return;
+      state.clues.push({ id: clue.id, text: clue.text, key: !!clue.key });
+      addSystem(`${clue.key ? "Pista clave" : "Nueva pista"}: ${clue.text}`);
+    });
+    saveState();
     renderClues();
   }
 
@@ -219,7 +246,7 @@
     renderMessage(entry);
     const char = story.characters[entry.from];
     if (entry.text) {
-      casePreviewEl.textContent = `${char ? char.name : ""}: ${entry.text}`.slice(0, 72);
+      casePreviewEl.textContent = (char ? `${char.name}: ${entry.text}` : entry.text).slice(0, 72);
     }
     caseTimeEl.textContent = formatTime(entry.ts);
     scrollToBottom(true);
@@ -230,43 +257,21 @@
     pushMessage(entry);
   }
 
-  function setChoicesVisible(visible) {
-    if (!visible) {
-      choicesEl.innerHTML = "";
-      composerHintEl.textContent = "Espera un momento…";
-      updateAskRow(false);
-      return;
-    }
-  }
-
-  function renderChoices(node) {
+  // Zona de abajo: caja para escribir (o botón de reiniciar si el caso está cerrado).
+  function renderComposer() {
     choicesEl.innerHTML = "";
-    const hasChoices = !!(node && node.choices && node.choices.length);
-    updateAskRow(hasChoices && !state.finished);
-    if (!hasChoices) {
-      if (state.finished) {
-        composerHintEl.textContent = "Caso cerrado. Puedes reiniciarlo para probar otro ritmo.";
-        const btn = document.createElement("button");
-        btn.className = "choice-btn";
-        btn.type = "button";
-        btn.textContent = "Reiniciar caso";
-        btn.addEventListener("click", restart);
-        choicesEl.appendChild(btn);
-      }
+    if (state.finished) {
+      updateAskRow(false);
+      composerHintEl.textContent = "Caso cerrado. Puedes reiniciarlo y jugar de otra forma.";
+      const btn = document.createElement("button");
+      btn.className = "choice-btn";
+      btn.type = "button";
+      btn.textContent = "Reiniciar caso";
+      btn.addEventListener("click", restart);
+      choicesEl.appendChild(btn);
       return;
     }
-
-    composerHintEl.textContent = aiEnabled()
-      ? "Elige una respuesta o pregunta lo que quieras…"
-      : "Elige una respuesta para continuar…";
-    node.choices.forEach((choice, index) => {
-      const btn = document.createElement("button");
-      btn.className = "choice-btn" + (index > 1 ? " secondary" : "");
-      btn.type = "button";
-      btn.textContent = choice.text;
-      btn.addEventListener("click", () => handleChoice(choice));
-      choicesEl.appendChild(btn);
-    });
+    updateAskRow(isWaitingForUser());
   }
 
   function computeDelay(baseDelay) {
@@ -280,7 +285,7 @@
     if (!node) return;
     playing = true;
     setStatus("en línea", true);
-    setChoicesVisible(false);
+    updateAskRow(false);
 
     const startIndex = fromIndex || 0;
     for (let i = startIndex; i < (node.messages || []).length; i += 1) {
@@ -331,40 +336,19 @@
       caseBadgeEl.textContent = "";
       caseBadgeEl.classList.add("hidden");
       playing = false;
-      renderChoices(node);
+      renderComposer();
       return;
+    }
+
+    if (node.system && fromIndex !== (node.messages || []).length) {
+      addSystem(node.system);
     }
 
     playing = false;
     caseBadgeEl.textContent = "1";
     caseBadgeEl.classList.remove("hidden");
     setStatus("esperando tu respuesta", false);
-    renderChoices(node);
-  }
-
-  function handleChoice(choice) {
-    if (playing || aiBusy) return;
-    const node = story.nodes[state.nodeId];
-    if (!node) return;
-
-    // record the user's chosen message as a visible message
-    const choiceText = choice.text;
-    const ts = state.clock + 45 * 1000;
-    pushMessage({ from: "yo", text: choiceText, ts });
-    addClue(choice.clue);
-
-    choicesEl.innerHTML = "";
-    composerHintEl.textContent = "Espera un momento…";
-    updateAskRow(false);
-    caseBadgeEl.textContent = "";
-    caseBadgeEl.classList.add("hidden");
-
-    state.nodeId = choice.next;
-    state.msgIndex = 0;
-    saveState();
-
-    clearTimers();
-    playNode(state.nodeId, 0);
+    renderComposer();
   }
 
   function restart() {
@@ -402,7 +386,7 @@
     const last = state.history[state.history.length - 1];
     if (last) {
       const char = story.characters[last.from];
-      casePreviewEl.textContent = `${char ? char.name : ""}: ${last.text}`.slice(0, 72);
+      casePreviewEl.textContent = (char ? `${char.name}: ${last.text}` : last.text).slice(0, 72);
       caseTimeEl.textContent = formatTime(last.ts);
     }
 
@@ -411,8 +395,7 @@
       setStatus("caso cerrado", false);
       caseBadgeEl.textContent = "";
       caseBadgeEl.classList.add("hidden");
-      renderChoices({ choices: [] });
-      addIfMissingEnd(node);
+      renderComposer();
       return;
     }
 
@@ -426,13 +409,8 @@
       setStatus("esperando tu respuesta", false);
       caseBadgeEl.textContent = "1";
       caseBadgeEl.classList.remove("hidden");
-      renderChoices(node);
+      renderComposer();
     }
-  }
-
-  function addIfMissingEnd(node) {
-    // no-op; ending system message is already in history
-    return node;
   }
 
 
@@ -490,7 +468,7 @@
     askError.hidden = !text;
   }
 
-  // Muestra la caja de pregunta libre solo cuando el juego espera tu respuesta.
+  // Muestra la caja para escribir solo cuando el juego espera tu mensaje.
   function updateAskRow(waitingForUser) {
     const show = aiEnabled() && waitingForUser;
     askForm.hidden = !show;
@@ -498,20 +476,27 @@
     askInput.disabled = aiBusy;
     askTarget.disabled = aiBusy;
     askSend.disabled = aiBusy;
-    choicesEl.classList.toggle("busy", aiBusy);
-    if (show && !aiBusy) {
-      composerHintEl.textContent = "Elige una respuesta o pregunta lo que quieras…";
+    if (waitingForUser && !aiEnabled()) {
+      composerHintEl.textContent = "Activa el modo IA (botón «IA») para jugar.";
+    } else if (show && !aiBusy) {
+      composerHintEl.textContent = "Escribe a quien quieras del grupo…";
     }
+    updatePlaceholder();
+  }
+
+  function updatePlaceholder() {
+    const c = story.characters[askTarget.value];
+    askInput.placeholder = c ? `Escribe a ${c.name.replace(/^Detective\s+/, "")}…` : "Escribe tu mensaje…";
   }
 
   function isWaitingForUser() {
     const node = story.nodes[state.nodeId];
     return !!(
       !playing &&
+      !aiBusy &&
       !state.finished &&
       node &&
-      node.choices &&
-      node.choices.length &&
+      !node.end &&
       state.msgIndex >= (node.messages || []).length
     );
   }
@@ -527,6 +512,10 @@
     if (aiBusy || playing || !aiEnabled()) return;
     const question = askInput.value.trim();
     if (!question) return;
+    if (!ai.password) {
+      openAiDialog("Escribe la contraseña del juego para empezar.");
+      return;
+    }
     const characterId = askTarget.value;
     const char = story.characters[characterId];
     if (!char) return;
@@ -545,6 +534,7 @@
     aiController = new AbortController();
     const timeout = setTimeout(() => aiController && aiController.abort(), AI_TIMEOUT_MS);
     let failed = "";
+    let solved = false;
     try {
       const headers = { "content-type": "application/json" };
       if (ai.password) headers["x-access-password"] = ai.password;
@@ -555,7 +545,7 @@
         body: JSON.stringify({
           story: story.id,
           character: characterId,
-          stage: state.nodeId,
+          discovered: state.clues.map((c) => c.id),
           question,
           transcript
         })
@@ -570,6 +560,8 @@
         addSystem(`${char.name} no ha contestado a eso.`);
       } else {
         pushMessage({ from: characterId, text: data.text, ts: state.clock + 60 * 1000, ai: true });
+        addClues(data.clues);
+        solved = !!data.solved;
       }
     } catch (err) {
       failed =
@@ -593,12 +585,21 @@
         const prev = state.history[state.history.length - 1];
         if (prev) {
           const prevChar = story.characters[prev.from];
-          casePreviewEl.textContent = `${prevChar ? prevChar.name : ""}: ${prev.text}`.slice(0, 72);
+          casePreviewEl.textContent = (prevChar ? `${prevChar.name}: ${prev.text}` : prev.text).slice(0, 72);
           caseTimeEl.textContent = formatTime(prev.ts);
         }
       }
       askInput.value = question;
       setAskError(failed);
+    }
+
+    if (solved) {
+      // Hugo ha confesado: Mora cierra el caso.
+      state.nodeId = "ending_good";
+      state.msgIndex = 0;
+      saveState();
+      playNode("ending_good", 0);
+      return;
     }
 
     const waiting = isWaitingForUser();
@@ -607,12 +608,15 @@
     if (waiting) askInput.focus();
   }
 
-  function openAiDialog() {
+  function openAiDialog(message) {
     aiEndpointInput.value = ai.endpoint || "";
     aiPasswordInput.value = ai.password || "";
-    aiDialogStatus.textContent = aiEnabled()
-      ? "El modo IA está activo."
-      : "Pega el enlace del Worker (termina en /api/chat) y la contraseña.";
+    aiDialogStatus.textContent =
+      typeof message === "string"
+        ? message
+        : aiEnabled()
+          ? "El modo IA está activo."
+          : "Pega el enlace del Worker (termina en /api/chat) y la contraseña.";
     if (typeof aiDialog.showModal === "function") aiDialog.showModal();
   }
 
@@ -638,6 +642,7 @@
   populateAskTargets();
   renderAiButton();
   askForm.addEventListener("submit", askCharacter);
+  askTarget.addEventListener("change", updatePlaceholder);
   aiBtn.addEventListener("click", openAiDialog);
   aiTestBtn.addEventListener("click", testAiConnection);
   aiOffBtn.addEventListener("click", () => {
