@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
+    <title>Cluedo Chat — Solo con Mora</title>
+    <meta
+      name="description"
+      content="Dirige la investigación de El Faro por chat: el detective Mora solo hace lo que le digas, y cada viaje y cada interrogatorio lleva su tiempo."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600&family=Instrument+Serif:ital@0;1&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app" id="app">
+      <aside class="sidebar">
+        <div class="sidebar-top">
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true">◎</span>
+            <span class="brand-name">Cluedo Chat</span>
+          </div>
+          <p class="brand-tag">Historias que te escriben.</p>
+        </div>
+
+        <nav class="case-list" aria-label="Modos de juego">
+          <a class="case-item" href="./">
+            <div class="case-avatar" aria-hidden="true"><span>◈</span></div>
+            <div class="case-meta">
+              <div class="case-row">
+                <span class="case-name">El Faro · Grupo</span>
+              </div>
+              <p class="case-preview">Chat con Mora y los tres sospechosos.</p>
+            </div>
+          </a>
+          <a class="case-item active" href="./detective.html" aria-current="page">
+            <div class="case-avatar" aria-hidden="true"><span>M</span></div>
+            <div class="case-meta">
+              <div class="case-row">
+                <span class="case-name">El Faro · Solo con Mora</span>
+              </div>
+              <p class="case-preview" id="casePreview">Mora espera tus órdenes…</p>
+            </div>
+            <span class="case-badge hidden" id="caseBadge"></span>
+          </a>
+        </nav>
+
+        <div class="sidebar-foot">
+          <p class="sidebar-note">
+            <span class="dot-live" aria-hidden="true"></span>
+            Ficción interactiva en tiempo realista
+          </p>
+        </div>
+      </aside>
+
+      <main class="chat">
+        <header class="chat-header">
+          <div class="chat-header-left">
+            <div class="chat-avatar mora-avatar" aria-hidden="true">
+              <span>M</span>
+            </div>
+            <div class="chat-title-wrap">
+              <h1 class="chat-title">Detective Mora</h1>
+              <p class="chat-subtitle" id="chatSubtitle">en línea</p>
+            </div>
+          </div>
+          <div class="chat-header-right">
+            <button class="btn-ghost help-btn" id="exportBtn" type="button" title="Exportar el chat" aria-label="Exportar el chat">
+              <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>
+            </button>
+            <button class="btn-ghost help-btn" id="helpBtn" type="button" title="Cómo se juega" aria-label="Cómo se juega">?</button>
+            <button class="btn-ghost" id="restartBtn" type="button" title="Reiniciar caso">Reiniciar</button>
+          </div>
+        </header>
+
+        <section class="case-clock" id="caseClock" aria-label="Hora del caso y qué hace Mora">
+          <div class="cc-top">
+            <span class="cc-time"><span aria-hidden="true">🕗</span> <strong id="ccTime">08:00</strong></span>
+            <span class="cc-left" id="ccLeft">Quedan 12 h</span>
+            <label class="cc-pace" title="Cuánto dura la espera de verdad">
+              <span class="visually-hidden">Ritmo</span>
+              <select id="paceSelect">
+                <option value="real">⏱ Realista</option>
+                <option value="normal" selected>⏱ Normal</option>
+                <option value="fast">⏱ Rápido</option>
+                <option value="instant">⏱ Sin esperas</option>
+              </select>
+            </label>
+          </div>
+          <div class="cc-mid">
+            <span class="cc-status"><span aria-hidden="true">📍</span> <strong id="ccWhere">Comisaría</strong> · <span id="ccStatus">Esperando tus órdenes</span></span>
+            <button class="cc-places-btn" id="ccPlacesBtn" type="button" aria-expanded="false" aria-controls="ccPlaces">
+              Lugares <span class="cc-caret" aria-hidden="true">▾</span>
+            </button>
+          </div>
+          <div class="cc-bar" id="ccBar" hidden><i id="ccBarFill"></i></div>
+          <ul class="cc-places" id="ccPlaces" hidden></ul>
+        </section>
+
+        <div class="chat-body" id="chatBody">
+          <div class="day-divider">
+            <span>Hoy</span>
+          </div>
+          <div class="messages" id="messages" aria-live="polite"></div>
+          <div class="typing" id="typing" aria-hidden="true">
+            <span class="typing-name" id="typingName"></span>
+            <span class="typing-dots"><i></i><i></i><i></i></span>
+          </div>
+        </div>
+
+        <footer class="composer" id="composer">
+          <div class="composer-inner">
+            <div class="choices" id="choices"></div>
+            <form class="ask" id="askForm" hidden>
+              <div class="ask-line">
+                <button class="hint-btn" id="hintBtn" type="button" title="Pedir una pista" aria-label="Pedir una pista">💡</button>
+                <label class="visually-hidden" for="askInput">Tu mensaje para Mora</label>
+                <input
+                  class="ask-input"
+                  id="askInput"
+                  type="text"
+                  maxlength="500"
+                  autocomplete="off"
+                  enterkeyhint="send"
+                  placeholder="Escribe a Mora qué hacer…"
+                />
+                <button class="ask-send" id="askSend" type="submit" aria-label="Enviar">
+                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z" fill="currentColor"/></svg>
+                </button>
+              </div>
+            </form>
+            <p class="ask-error" id="askError" hidden></p>
+            <div class="composer-row">
+              <div class="composer-input-fake" id="composerHint">Espera un momento…</div>
+            </div>
+          </div>
+        </footer>
+      </main>
+
+      <aside class="panel">
+        <div class="panel-section">
+          <p class="panel-label">El caso</p>
+          <h2 class="panel-title">La última noche en El Faro</h2>
+          <p class="panel-text">
+            Álvaro Vega, socio del restaurante El Faro, apareció muerto en el
+            almacén tras el cierre. Dicen que resbaló. A las 20:00 el juez lo
+            archiva como accidente.
+          </p>
+        </div>
+
+        <div class="panel-section">
+          <p class="panel-label">Tu papel</p>
+          <p class="panel-text">
+            Diriges la investigación. Mora es tus piernas: va, pregunta y
+            examina solo lo que tú le digas. Cada viaje y cada interrogatorio
+            lleva su tiempo.
+          </p>
+        </div>
+
+        <div class="panel-section">
+          <p class="panel-label">Lugares</p>
+          <ul class="places" id="placesPanel"></ul>
+        </div>
+
+        <div class="panel-section">
+          <p class="panel-label">Pistas</p>
+          <ul class="clues" id="clues">
+            <li class="clue-empty">Aún no has recogido pistas.</li>
+          </ul>
+        </div>
+
+        <div class="panel-section panel-section-muted">
+          <p class="panel-note">
+            Esto es una demo de ficción. Los personajes y los hechos no son
+            reales.
+          </p>
+        </div>
+      </aside>
+    </div>
+
+    <dialog class="ai-dialog help-dialog" id="helpDialog">
+      <form method="dialog" class="ai-dialog-inner">
+        <h2 class="ai-dialog-title">Cómo se juega</h2>
+        <nav class="mode-switch" aria-label="Modo de juego">
+          <a class="mode-opt" href="./"><strong>Chat de grupo</strong><small>Hablas con todos a la vez</small></a>
+          <a class="mode-opt active" href="./detective.html" aria-current="page"><strong>Solo con Mora</strong><small>Le das órdenes y todo lleva su tiempo</small></a>
+        </nav>
+        <p class="ai-dialog-text">
+          <strong>El caso:</strong> Álvaro Vega ha muerto en el almacén del
+          restaurante El Faro. Dicen que resbaló, pero alguien miente.
+        </p>
+        <p class="ai-dialog-text">
+          <strong>Tu papel:</strong> diriges la investigación. El detective
+          Mora es tus piernas: <strong>solo hace lo que tú le digas</strong>.
+        </p>
+        <ol class="help-steps">
+          <li>Escríbele a Mora qué hacer: a dónde ir, a quién preguntar y qué examinar. Por ejemplo: «Ve a casa de Carmen y pregúntale qué oyó».</li>
+          <li><strong>Todo lleva su tiempo</strong>: conducir, interrogar, examinar. Arriba ves la hora del caso y qué está haciendo Mora. Mientras tanto puedes escribirle, pero no sabrá nada nuevo hasta que acabe.</li>
+          <li>Tienes hasta las <strong>20:00</strong> (hora del caso). Con el botón <strong>⏱</strong> eliges cuánto dura la espera de verdad: en «Normal», 1 hora del caso son 6 minutos; en «Rápido», 1 minuto; en «Realista», una hora de verdad.</li>
+          <li>¿Atascado? Toca la <strong>bombilla 💡</strong> de abajo y te daremos una pista.</li>
+        </ol>
+        <label class="hint-toggle">
+          <input type="checkbox" id="hintsToggle" />
+          <span>
+            <strong>Modo pistas</strong>
+            <small>Te avisa en el chat cada vez que descubres una pista. Si quieres más reto, déjalo apagado.</small>
+          </span>
+        </label>
+        <div class="ai-dialog-actions">
+          <button class="ask-send" type="submit" id="helpStart" autofocus>Empezar</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="ai-dialog" id="exportDialog">
+      <form method="dialog" class="ai-dialog-inner">
+        <h2 class="ai-dialog-title">Exportar el chat</h2>
+        <p class="ai-dialog-text">
+          Saca una copia de la conversación (con horas, pistas descubiertas y
+          pistas pedidas) para revisarla o mandarla a quien quieras.
+        </p>
+        <div class="export-actions">
+          <button class="ask-send" type="button" id="exportMail">✉️ Enviar por correo</button>
+          <button class="btn-ghost export-alt" type="button" id="exportShare" hidden>Compartir…</button>
+          <button class="btn-ghost export-alt" type="button" id="exportDownload">Descargar (.txt)</button>
+          <button class="btn-ghost export-alt" type="button" id="exportCopy">Copiar</button>
+        </div>
+        <p class="ai-dialog-status" id="exportStatus"></p>
+        <div class="ai-dialog-actions">
+          <button class="btn-ghost" type="submit">Cerrar</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script src="./config.js"></script>
+    <script src="./stories/el-faro-detective.js"></script>
+    <script src="./detective.js"></script>
+  </body>
+</html>

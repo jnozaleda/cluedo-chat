@@ -27,14 +27,14 @@
           <p class="brand-tag">Historias que te escriben.</p>
         </div>
 
-        <div class="case-list" aria-label="Casos">
+        <div class="case-list" aria-label="Modos de juego">
           <button class="case-item active" id="caseItem" type="button">
             <div class="case-avatar" aria-hidden="true">
               <span>◈</span>
             </div>
             <div class="case-meta">
               <div class="case-row">
-                <span class="case-name">Caso: El Faro</span>
+                <span class="case-name">El Faro · Grupo</span>
                 <span class="case-time" id="caseTime">ahora</span>
               </div>
               <p class="case-preview" id="casePreview">
@@ -43,6 +43,15 @@
             </div>
             <span class="case-badge" id="caseBadge">1</span>
           </button>
+          <a class="case-item" href="./detective.html">
+            <div class="case-avatar" aria-hidden="true"><span>M</span></div>
+            <div class="case-meta">
+              <div class="case-row">
+                <span class="case-name">El Faro · Solo con Mora</span>
+              </div>
+              <p class="case-preview">Nuevo: tú das las órdenes y todo lleva su tiempo.</p>
+            </div>
+          </a>
         </div>
 
         <div class="sidebar-foot">
@@ -230,6 +239,10 @@
     <dialog class="ai-dialog help-dialog" id="helpDialog">
       <form method="dialog" class="ai-dialog-inner" id="helpForm">
         <h2 class="ai-dialog-title">Cómo se juega</h2>
+        <nav class="mode-switch" aria-label="Modo de juego">
+          <a class="mode-opt active" href="./" aria-current="page"><strong>Chat de grupo</strong><small>Hablas con todos a la vez</small></a>
+          <a class="mode-opt" href="./detective.html"><strong>Solo con Mora</strong><small>Nuevo: le das órdenes y todo lleva su tiempo</small></a>
+        </nav>
         <p class="ai-dialog-text">
           <strong>El caso:</strong> Álvaro Vega ha muerto en el almacén del
           restaurante El Faro. Dicen que fue un accidente, pero uno de los que

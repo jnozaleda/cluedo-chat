@@ -2,7 +2,9 @@
 
 Prototipo estático (GitHub Pages) de una historia de ficción interactiva que ocurre dentro de un chat grupal.
 
-- **Caso incluido:** `El Faro` (misterio tipo Cluedo)
+- **Caso incluido:** `El Faro` (misterio tipo Cluedo), con dos modos de juego:
+  - **Chat de grupo** (`index.html`): hablas con Mora y los tres sospechosos a la vez.
+  - **Solo con Mora** (`detective.html`): diriges la investigación por chat; el detective solo hace lo que le ordenas y cada cosa lleva su tiempo (ver más abajo).
 - **Mecánica:** chat 100% abierto: escribes a quien quieras y los personajes responden con IA (Claude). La historia avanza cuando descubres pistas.
 - **Modo IA necesario:** sin el Worker no se puede jugar (ahora mismo no pide contraseña)
 - **Modos:** tiempo realista / rápido (demo) / instantáneo
@@ -30,8 +32,10 @@ Abre `http://localhost:8765`.
 - `styles.css` — estilos
 - `app.js` — motor (reproduce la intro y el final, envía tus preguntas, guarda progreso y pistas)
 - `stories/el-faro.js` — intro y final del caso (lo que se ve en el chat)
+- `detective.html`, `detective.js`, `stories/el-faro-detective.js` — modo «Solo con Mora»
 - `config.js` — dirección pública del Worker de IA (sin secretos)
 - `worker/` — intermediario con Claude; `worker/src/stories/el-faro.js` es el "cerebro" del caso: qué sabe cada personaje, qué pistas existen y cuándo puede revelarlas
+- `worker/src/detective.js` y `worker/src/stories/el-faro-detective.js` — el "cerebro" del modo «Solo con Mora»: lugares, tiempos de viaje, qué se puede examinar y cómo decide Mora qué hacer
 
 ## Cómo editar/crear un caso
 
@@ -65,3 +69,25 @@ No hay opciones prefijadas: eliges a quién escribir y preguntas lo que quieras.
 - La clave de Claude **no** está en la web: la guarda un Worker de Cloudflare que hace de intermediario. Instrucciones en [worker/README.md](./worker/README.md).
 - Después, pon la dirección del Worker en [`config.js`](./config.js), o pégala en el botón **IA** de la web. La contraseña es opcional (ver [worker/README.md](./worker/README.md)).
 - Sin configurar, solo se ve la intro: para jugar hace falta el modo IA.
+
+## Modo «Solo con Mora»
+
+Una conversación entre tú y el detective. **Tú diriges; Mora es tus piernas.**
+
+- Mora **solo hace lo que le ordenas**: ir a un sitio, preguntar algo a alguien o examinar algo. Si la orden no está clara, pregunta. Los interrogatorios son siempre en persona.
+- **Todo lleva su tiempo** (en hora del caso): conducir entre lugares (20–60 min), preguntar algo (10 min), examinar (15–30 min). Arriba se ve la hora, qué hace Mora y hasta cuándo.
+- Mientras conduce o interroga puedes seguir escribiéndole, pero no sabe nada nuevo hasta que acaba.
+- **Límite:** a las 20:00 (hora del caso) el juez archiva el caso. Empiezas a las 08:00 en comisaría.
+- **Ritmo ⏱:** cuánto dura la espera de verdad. Realista: 1 h del caso = 1 h real. Normal: 6 min. Rápido: 1 min. Sin esperas: al momento.
+- Si cierras la página, el tiempo sigue corriendo: al volver, te encuentras lo que Mora ha hecho mientras tanto.
+- Lugares: comisaría (informe del forense), El Faro (Hugo, cámara del pasillo, puerta de servicio), casa de Lucía y casa de Carmen.
+
+Cómo funciona por dentro:
+
+1. Cuando escribes, la web manda al Worker (`/api/detective`) tu mensaje, la hora del caso, dónde está Mora, qué está haciendo y las pistas.
+2. Claude, haciendo de Mora, contesta y dice si empieza una acción. El Worker comprueba que se puede hacer (por ejemplo, que Hugo esté donde está Mora).
+3. Si la acción es preguntar a un sospechoso, el Worker se lo pregunta ya: es otra llamada a Claude, con lo que sabe solo ese sospechoso.
+4. La web guarda la respuesta y la enseña cuando pasa el tiempo que dura la acción.
+
+Cada mensaje cuesta 1 llamada a Claude, o 2 si Mora interroga a alguien. Los lugares y tiempos están dos veces, en la web y en el Worker. Si cambias unos, cambia los otros.
+

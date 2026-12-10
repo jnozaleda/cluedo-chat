@@ -55,6 +55,15 @@ export const CLUES = {
     text: "Carmen vio a Hugo salir de la cocina a las 22:18, pálido, guardándose algo en el delantal.",
     hint: "Carmen confiesa que vio a Hugo salir de la cocina a las 22:18.",
   },
+  // Solo en el modo "Solo con Mora": las encuentra Mora examinando cosas.
+  forense: {
+    by: [],
+    text: "El forense: el golpe en la nuca es de una caída hacia atrás tras un empujón. Nada indica que resbalara.",
+  },
+  puerta_vista: {
+    by: [],
+    text: "Desde la terraza de El Faro se ve de lleno la puerta de servicio de la cocina.",
+  },
   confesion: {
     by: ["hugo"],
     key: true,
@@ -183,6 +192,23 @@ Reglas de estilo (muy importantes):
 - No reveles tus secretos antes de tiempo (sigue las indicaciones de "Cuándo contarlo"). Mantén la coherencia con lo que has dicho antes en el chat.
 - Quien te escribe ahora es la persona de confianza del detective (aparece en el chat como "Tú"), NO el detective Mora. Háblale de tú, sin nombre: nunca le llames "Tú" como si fuera su nombre ni la confundas con Mora.`.trim();
 
+// --- Modo "Solo con Mora": el detective va a ver a cada uno en persona. ---
+const PUBLIC_FACTS_PERSON = `
+- Anoche murió Álvaro Vega, socio del restaurante El Faro. Apareció en el almacén de la cocina, tras el cierre, con un golpe en la nuca.
+- En la cena estaban: Lucía (socia de Álvaro), Hugo (camarero y amigo de Álvaro) y Carmen (pareja de Álvaro).
+- La versión oficial, por ahora, es que fue un accidente: que resbaló.
+- Hoy, el día siguiente, el detective Mora investiga el caso y va a ver a cada uno en persona.`.trim();
+
+const RULES_PERSON = `
+Reglas (muy importantes):
+- El detective Mora está delante de ti y te habla en persona. Contestas hablando, en español natural: de 1 a 3 frases cortas (máximo unas 60 palabras).
+- En "respuesta" va solo lo que dices en voz alta: sin tu nombre delante, sin comillas, sin acotaciones entre paréntesis ni asteriscos.
+- En "gesto" va, si lo hay, algo que Mora nota al verte mientras contestas (un gesto, el tono, una mirada), en menos de 15 palabras. Lo contará Mora por chat, así que escríbelo como lo diría él: sin tu nombre, hablando de ti en tercera persona y de Mora en primera (por ejemplo: «Se ha puesto pálido y no me mira a los ojos.»). Si no hay nada que destacar, déjalo vacío. Un gesto puede delatar nervios, pero nunca cuenta tus secretos.
+- Donde "Lo que sabes" habla de "Tú", entiende que es el detective Mora: es él quien te pregunta ahora.
+- Nunca sales del personaje. Nunca dices que eres una IA, un modelo o un juego. Si te preguntan algo ajeno al caso, respondes en personaje, extrañado, y vuelves al tema.
+- Solo sabes lo que se indica en "Lo que sabes" y lo que ya has hablado con Mora. Puedes inventar detalles pequeños de ambiente que no contradigan nada, pero NO inventes pruebas, testigos ni hechos nuevos importantes.
+- No reveles tus secretos antes de tiempo (sigue las indicaciones de "Cuándo contarlo"). Mantén la coherencia con lo que ya le has dicho a Mora.`.trim();
+
 export const STORY = {
   id: "el-faro",
   characterIds: Object.keys(CHARACTERS),
@@ -242,6 +268,46 @@ export const STORY = {
         pistas: { type: "array", items: { type: "string", enum: ids } },
       },
       required: ["mensaje", "pistas"],
+      additionalProperties: false,
+    };
+  },
+
+  /** Prompt de un sospechoso cuando Mora le pregunta en persona. */
+  personPrompt(characterId, discovered) {
+    const c = CHARACTERS[characterId];
+    const ids = this.revealable(characterId, discovered);
+    const clueList = ids.map((id) => `- ${id}: ${CLUES[id].hint}`).join("\n");
+    return [
+      "Estás interpretando a un personaje en una historia de misterio de ficción. El detective Mora ha venido a verte y te hace preguntas en persona. Los personajes y los hechos son inventados.",
+      "",
+      "## Tu personaje",
+      c.persona,
+      "",
+      "## Hechos que conoce todo el mundo",
+      PUBLIC_FACTS_PERSON,
+      "",
+      "## Lo que sabes tú (en este momento de la historia)",
+      c.knowledge(discovered),
+      "",
+      "## " + RULES_PERSON,
+      "",
+      "## Formato de respuesta",
+      'Responde en JSON con "respuesta" (lo que dices), "gesto" (o vacío) y "pistas" (lista de ids).',
+      'En "pistas" pon SOLO los ids de esta lista cuyo contenido aparece de forma clara en tu respuesta. Si no cuentas ninguno, deja la lista vacía. Insinuar o esquivar no cuenta.',
+      clueList || "(ninguna)",
+    ].join("\n");
+  },
+
+  personSchema(characterId, discovered) {
+    const ids = this.revealable(characterId, discovered);
+    return {
+      type: "object",
+      properties: {
+        respuesta: { type: "string" },
+        gesto: { type: "string" },
+        pistas: { type: "array", items: { type: "string", enum: ids } },
+      },
+      required: ["respuesta", "gesto", "pistas"],
       additionalProperties: false,
     };
   },

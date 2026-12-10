@@ -2,6 +2,7 @@
  * Proxy de Cloudflare Worker para Cluedo Chat (modo IA).
  *
  * - Guarda la clave de Claude en el servidor (secreto ANTHROPIC_API_KEY).
+ * - POST /api/detective: modo "Solo con Mora" (ver src/detective.js).
  * - Expone POST /api/chat: la web manda "a qué personaje le pregunto (o a
  *   "todos"), qué le pregunto, por dónde va la historia y el chat hasta ahora"
  *   y recibe la respuesta del personaje (o las de quienes contesten).
@@ -16,6 +17,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { STORY as EL_FARO } from "./stories/el-faro.js";
+import { readDetectiveRequest, runDetective } from "./detective.js";
 
 const MODEL = "claude-haiku-5-5";
 const MAX_TOKENS = 2000; // incluye el "pensamiento" del modelo; la respuesta visible es corta
@@ -42,7 +44,7 @@ export default {
       return json({ ok: true, service: "cluedo-chat-proxy", model: MODEL }, 200, cors);
     }
 
-    if (url.pathname !== "/api/chat") {
+    if (url.pathname !== "/api/chat" && url.pathname !== "/api/detective") {
       return json({ error: "No encontrado" }, 404, cors);
     }
     if (request.method !== "POST") {
@@ -76,6 +78,19 @@ export default {
     const story = STORIES[body?.story];
     if (!story) {
       return json({ error: "Caso desconocido" }, 400, cors);
+    }
+
+    // --- Modo "Solo con Mora" ---
+    if (url.pathname === "/api/detective") {
+      const req = readDetectiveRequest(body, story);
+      if (req.error) return json({ error: req.error }, 400, cors);
+      const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 1 });
+      try {
+        const result = await runDetective({ client, model: MODEL, maxTokens: MAX_TOKENS, story, req, cleanReply });
+        return json(result, 200, cors);
+      } catch (error) {
+        return json(...upstreamError(error), cors);
+      }
     }
     // "todos" = mensaje a todo el grupo: cada personaje decide si contesta.
     const character = body?.character;
