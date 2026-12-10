@@ -1509,3 +1509,32 @@ button {
     padding: 12px;
   }
 }
+
+/* Botón 💡 (pedir pista) y cómo se ve la pista en el chat */
+.hint-btn {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid #ecd9a0;
+  border-radius: 50%;
+  background: #fff8e1;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--transition), transform var(--transition);
+}
+.hint-btn:hover {
+  background: #fdefc4;
+}
+.hint-btn:active {
+  transform: scale(0.94);
+}
+.system-event.hint {
+  background: #fff8e1;
+  border-color: #ecd9a0;
+  color: #5c4a14;
+}

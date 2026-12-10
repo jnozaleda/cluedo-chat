@@ -20,6 +20,7 @@
   const askForm = document.getElementById("askForm");
   const askTarget = document.getElementById("askTarget");
   const askChips = document.getElementById("askChips");
+  const hintBtn = document.getElementById("hintBtn");
   const askInput = document.getElementById("askInput");
   const askSend = document.getElementById("askSend");
   const askError = document.getElementById("askError");
@@ -79,6 +80,7 @@
       msgIndex: 0,
       history: [],
       clues: [],
+      hintLevels: {},
       seen: [],
       speed: "fast",
       finished: false,
@@ -94,6 +96,7 @@
       const loaded = { ...defaultState(), ...parsed };
       if (!story.nodes[loaded.nodeId]) return defaultState();
       if (!Array.isArray(loaded.clues)) loaded.clues = [];
+      if (!loaded.hintLevels || typeof loaded.hintLevels !== "object") loaded.hintLevels = {};
       return loaded;
     } catch {
       return defaultState();
@@ -194,7 +197,7 @@
 
     if (entry.type === "system") {
       const sys = document.createElement("div");
-      sys.className = "system-event";
+      sys.className = entry.hint ? "system-event hint" : "system-event";
       sys.textContent = entry.text;
       messagesEl.appendChild(sys);
       return;
@@ -620,7 +623,8 @@
   }
 
   function transcriptForAi() {
-    return state.history.slice(-40).map((e) =>
+    // Las pistas del botón 💡 son para ti, no para los personajes.
+    return state.history.filter((e) => !e.hint).slice(-40).map((e) =>
       e.type === "system" ? { from: "sistema", text: e.text } : { from: e.from, text: e.text }
     );
   }
@@ -863,6 +867,24 @@
   populateAskTargets();
   renderAiButton();
   askForm.addEventListener("submit", askCharacter);
+  // Botón 💡: pista según lo que ya has descubierto. Cada vez que la pides en
+  // la misma etapa es más clara.
+  function giveHint() {
+    const found = new Set(state.clues.map((c) => c.id));
+    const stage = (story.hints || []).find(
+      (h) => !found.has(h.until) && !(h.skipIf || []).some((id) => found.has(id))
+    );
+    let text = "Pregunta a Mora por dónde seguir.";
+    if (stage && stage.tips.length) {
+      const level = state.hintLevels[stage.id] || 0;
+      const tip = stage.tips[Math.min(level, stage.tips.length - 1)];
+      text = typeof tip === "function" ? tip(found) : tip;
+      state.hintLevels[stage.id] = level + 1;
+    }
+    addSystem(`💡 ${text}`, { hint: true });
+  }
+  hintBtn.addEventListener("click", giveHint);
+
   // Tocar un mensaje de alguien = responderle a esa persona (como en WhatsApp).
   messagesEl.addEventListener("click", (e) => {
     const row = e.target.closest(".message.theirs");

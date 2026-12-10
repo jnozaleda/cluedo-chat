@@ -13,6 +13,47 @@ window.STORY = {
   // Modo 100% abierto: solo hay guion para la presentación y para el cierre.
   // En medio, el jugador escribe a quien quiera y la historia avanza con las
   // pistas que va descubriendo (ver worker/src/stories/el-faro.js).
+  // Botón 💡: una pista según lo que ya has descubierto (ids de pistas del Worker).
+  // Se elige la primera etapa cuyo "until" aún no tienes (saltando las que
+  // marca "skipIf"). La 1.ª vez da una pista suave; la 2.ª, una muy clara.
+  hints: [
+    {
+      id: "horarios",
+      until: "cocina_cerrada",
+      skipIf: ["carmen_vio", "lucia_vio"],
+      tips: [
+        "Empieza por los horarios: pregunta a todos dónde estaban a las 22:10.",
+        "Fíjate en Hugo. Pregúntale si alguien pudo entrar en la cocina esa noche."
+      ]
+    },
+    {
+      id: "carmen",
+      until: "carmen_vio",
+      tips: [
+        (d) => d.has("voces")
+          ? "Carmen oyó voces en la cocina. Insiste con ella: ¿vio salir a alguien?"
+          : "Carmen estaba cerca de la cocina. Pregúntale dónde estaba y qué oyó.",
+        "Escribe a Carmen: «Hugo dice que la cocina estaba cerrada. ¿Viste salir a alguien de allí?»"
+      ]
+    },
+    {
+      id: "lucia",
+      until: "lucia_vio",
+      tips: [
+        "Lucía dice que estuvo en la terraza. ¿Qué se ve desde allí?",
+        "Tranquiliza a Lucía y pregúntale: «Nadie te culpa. Desde la terraza se ve la puerta de servicio: ¿viste entrar a alguien?»"
+      ]
+    },
+    {
+      id: "hugo",
+      until: "confesion",
+      tips: [
+        "Ya tienes dos testigos contra la versión de Hugo. Es el momento de confrontarle.",
+        "Escribe a Hugo: «Lucía te vio entrar y Carmen te vio salir de la cocina a las 22:18. Vacía el bolsillo del delantal.»"
+      ]
+    }
+  ],
+
   nodes: {
     intro: {
       messages: [
@@ -37,7 +78,7 @@ window.STORY = {
         { from: "carmen", text: "Vale. Solo quiero entender qué pasó.", delay: 900 },
         { from: "lucia", text: "Yo llegué a las 21:30. Álvaro y yo discutimos por los pagos del local, sí, pero luego me fui a la terraza a fumar. No volví a entrar hasta que oí el golpe.", delay: 1400 }
       ],
-      system: "Te toca. Con los botones de abajo eliges a quién le escribes: a todos o a alguien en concreto. Por ejemplo, a todos: «¿Dónde estabais cuando murió Álvaro?». Si no sabes qué preguntar, escribe a Mora. (Si quieres que te avise de cada pista, activa el modo pistas en el botón «?».)"
+      system: "Te toca. Con los botones de abajo eliges a quién le escribes: a todos o a alguien en concreto. Por ejemplo, a todos: «¿Dónde estabais cuando murió Álvaro?». Si te atascas, toca la bombilla 💡 y te daré una pista."
     },
 
     ending_good: {
