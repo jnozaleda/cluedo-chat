@@ -38,6 +38,10 @@
   const helpPasswordField = document.getElementById("helpPasswordField");
   const helpPassword = document.getElementById("helpPassword");
   const HELP_SEEN_KEY = "cluedo-chat-help-seen";
+  const hintsToggle = document.getElementById("hintsToggle");
+  // Modo pistas: si está activo, cada pista nueva sale como aviso en el chat.
+  // Apagado por defecto. (Las pistas se guardan igual: hacen avanzar la historia.)
+  const HINTS_KEY = "cluedo-chat-hints";
 
   // v2: modo 100% abierto (las partidas guardadas del modo con botones no sirven).
   const STORAGE_KEY = "cluedo-chat-v2";
@@ -59,6 +63,12 @@
   let timers = [];
   let playing = false;
   let ai = loadAi();
+  let showHints = false;
+  try {
+    showHints = localStorage.getItem(HINTS_KEY) === "1";
+  } catch {
+    showHints = false;
+  }
   takePasswordFromLink();
   let aiBusy = false;
   let aiController = null;
@@ -171,7 +181,14 @@
     });
   }
 
+  // Avisos de "Nueva pista" / "Pista clave" (las partidas antiguas no llevan la marca).
+  function isClueEntry(entry) {
+    return !!(entry && entry.type === "system" &&
+      (entry.clue || /^(Nueva pista|Pista clave):/.test(entry.text || "")));
+  }
+
   function renderMessage(entry) {
+    if (isClueEntry(entry) && !showHints) return;
     const char = story.characters[entry.from] || { name: entry.from, color: "#888", initial: "?" };
     const mine = entry.from === "yo";
 
@@ -244,7 +261,7 @@
     list.forEach((clue) => {
       if (!clue || !clue.id || state.clues.some((c) => c.id === clue.id)) return;
       state.clues.push({ id: clue.id, text: clue.text, key: !!clue.key });
-      addSystem(`${clue.key ? "Pista clave" : "Nueva pista"}: ${clue.text}`);
+      addSystem(`${clue.key ? "Pista clave" : "Nueva pista"}: ${clue.text}`, { clue: true });
     });
     saveState();
     renderClues();
@@ -255,6 +272,7 @@
     state.clock = entry.ts;
     saveState();
     renderMessage(entry);
+    if (isClueEntry(entry) && !showHints) return; // oculto: ni vista previa ni scroll
     const char = story.characters[entry.from];
     if (entry.text) {
       casePreviewEl.textContent = (char ? `${char.name}: ${entry.text}` : entry.text).slice(0, 72);
@@ -263,8 +281,8 @@
     scrollToBottom(true);
   }
 
-  function addSystem(text) {
-    const entry = { type: "system", text, ts: state.clock + 1000 };
+  function addSystem(text, extra) {
+    const entry = { type: "system", text, ts: state.clock + 1000, ...(extra || {}) };
     pushMessage(entry);
   }
 
@@ -830,6 +848,16 @@
   }
 
   helpBtn.addEventListener("click", () => openHelp());
+  hintsToggle.checked = showHints;
+  hintsToggle.addEventListener("change", () => {
+    showHints = hintsToggle.checked;
+    try {
+      localStorage.setItem(HINTS_KEY, showHints ? "1" : "0");
+    } catch {
+      // ignore
+    }
+    renderHistory(); // aparecen (o se esconden) también las pistas ya descubiertas
+  });
   helpDialog.addEventListener("close", finishHelp);
 
   populateAskTargets();

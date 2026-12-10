@@ -37,7 +37,7 @@ window.STORY = {
         { from: "carmen", text: "Vale. Solo quiero entender qué pasó.", delay: 900 },
         { from: "lucia", text: "Yo llegué a las 21:30. Álvaro y yo discutimos por los pagos del local, sí, pero luego me fui a la terraza a fumar. No volví a entrar hasta que oí el golpe.", delay: 1400 }
       ],
-      system: "Te toca. Con los botones de abajo eliges a quién le escribes: a todos o a alguien en concreto. Por ejemplo, a todos: «¿Dónde estabais cuando murió Álvaro?». Si no sabes qué preguntar, escribe a Mora."
+      system: "Te toca. Con los botones de abajo eliges a quién le escribes: a todos o a alguien en concreto. Por ejemplo, a todos: «¿Dónde estabais cuando murió Álvaro?». Si no sabes qué preguntar, escribe a Mora. (Si quieres que te avise de cada pista, activa el modo pistas en el botón «?».)"
     },
 
     ending_good: {

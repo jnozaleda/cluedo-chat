@@ -1414,3 +1414,98 @@ button {
     display: none;
   }
 }
+
+/* Interruptor "Modo pistas" (en Cómo se juega) */
+.hint-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #ffffff;
+  cursor: pointer;
+}
+.hint-toggle input {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: 0 0 auto;
+  position: relative;
+  width: 42px;
+  height: 24px;
+  margin: 0;
+  border-radius: 999px;
+  background: #d9d5cf;
+  cursor: pointer;
+  transition: background-color var(--transition);
+}
+.hint-toggle input::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  transition: transform var(--transition);
+}
+.hint-toggle input:checked {
+  background: var(--accent);
+}
+.hint-toggle input:checked::after {
+  transform: translateX(18px);
+}
+.hint-toggle input:focus-visible {
+  outline: 2px solid rgba(47, 95, 90, 0.3);
+  outline-offset: 2px;
+}
+.hint-toggle span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+  color: var(--ink);
+}
+.hint-toggle small {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+
+/* "Empezar" siempre a la vista, aunque la explicación no quepa entera */
+.help-dialog .ai-dialog-actions {
+  position: sticky;
+  bottom: 0;
+  margin: 0 -24px -24px;
+  padding: 12px 24px 16px;
+  background: #fbf9f6;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 560px) {
+  .help-dialog .ai-dialog-inner {
+    gap: 10px;
+    padding: 18px 18px 18px;
+  }
+  .help-dialog .ai-dialog-title {
+    font-size: 24px;
+  }
+  .help-dialog .ai-dialog-text,
+  .help-steps {
+    font-size: 13.5px;
+  }
+  .help-steps {
+    gap: 5px;
+  }
+  .help-dialog .ai-dialog-actions {
+    margin: 0 -18px -18px;
+    padding: 10px 18px 14px;
+  }
+  .help-dialog .ai-dialog-actions .ask-send {
+    width: 100%;
+    height: auto;
+    border-radius: 12px;
+    padding: 12px;
+  }
+}

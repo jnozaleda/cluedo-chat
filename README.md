@@ -58,6 +58,7 @@ No hay opciones prefijadas: eliges a quién escribir y preguntas lo que quieras.
 - Si te atascas, pregunta a la detective Mora: te orienta según lo que ya has descubierto.
 - Puedes escribir **a todos** a la vez: el Worker pregunta a cada personaje por separado (cada uno sigue sabiendo solo lo suyo) y contesta quien tenga algo que decir.
 - Los mensajes tardan en aparecer según lo largos que sean, como si los escribieran de verdad.
+- **Modo pistas** (apagado por defecto, se activa en «?»): avisa en el chat de cada pista nueva. Apagado, las pistas se siguen guardando (hacen avanzar la historia), pero no se anuncian.
 
 - La clave de Claude **no** está en la web: la guarda un Worker de Cloudflare que hace de intermediario. Instrucciones en [worker/README.md](./worker/README.md).
 - Después, pon la dirección del Worker en [`config.js`](./config.js), o pégala en el botón **IA** de la web junto con la contraseña.
