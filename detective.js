@@ -19,6 +19,38 @@
   const HINTS_KEY = "cluedo-chat-hints"; // el mismo interruptor que en el chat de grupo
   const AI_STORAGE_KEY = "cluedo-chat-ai"; // enlace del Worker y contraseña (si la hubiera)
   const AI_TIMEOUT_MS = 45000;
+  const CLIENT_ID_KEY = "cluedo-chat-client-id";
+  const SESSION_ID_KEY = "cluedo-chat-session-detective";
+
+  function randomId() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return "r" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+  }
+  function getClientId() {
+    try { let id = localStorage.getItem(CLIENT_ID_KEY); if (!id) { id = randomId(); localStorage.setItem(CLIENT_ID_KEY, id); } return id; } catch { return randomId(); }
+  }
+  function getSessionId() {
+    try { let id = sessionStorage.getItem(SESSION_ID_KEY); if (!id) { id = randomId(); sessionStorage.setItem(SESSION_ID_KEY, id); } return id; } catch { return randomId(); }
+  }
+  const clientId = getClientId();
+  const sessionId = getSessionId();
+
+  function trackEvent(kind, meta) {
+    const endpoint = (typeof ai !== "undefined" && ai && ai.endpoint) || CONFIG.aiEndpoint || "";
+    if (!endpoint || !/^https?:\/\//.test(endpoint)) return;
+    const payload = JSON.stringify({
+      story: story.id, kind, mode: "detective", clientId, sessionId,
+      clues: (typeof state !== "undefined" && state && state.clues) ? state.clues.length : 0,
+      ...(meta || {})
+    });
+    try {
+      const headers = { "content-type": "application/json" };
+      if (typeof ai !== "undefined" && ai && ai.password) headers["x-access-password"] = ai.password;
+      fetch(endpoint.replace(/\/api\/chat\/?$/, "/api/event"), {
+        method: "POST", headers, body: payload, keepalive: true
+      }).catch(() => {});
+    } catch {}
+  }
   // Ritmo: milisegundos reales que dura un minuto del caso.
   const PACES = { real: 60000, normal: 6000, fast: 1000, instant: 0 };
   // Lo que tarda Mora en escribir un mensaje (no depende del ritmo).
@@ -479,7 +511,9 @@
           busy: busyForWorker(),
           discovered: state.clues.map((c) => c.id),
           transcript,
-          interviews: state.interviews
+          interviews: state.interviews,
+          clientId,
+          sessionId
         })
       });
       data = await res.json().catch(() => ({}));
@@ -628,6 +662,7 @@
     state.endingIndex = 0;
     state.endingDone = false;
     saveState();
+    trackEvent("solve", { result: kind });
     renderPlaces();
     playEnding();
   }
@@ -842,5 +877,6 @@
     if (!readFlag(HELP_SEEN_KEY)) openHelp(); // al cerrar la ayuda empieza la presentación
     else playIntro();
   }
+  trackEvent("open");
   setInterval(tick, 500);
 })();
