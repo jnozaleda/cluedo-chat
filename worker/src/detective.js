@@ -135,7 +135,7 @@ function planSteps(out, req) {
   if (action === "ninguna") return { steps: [] };
   if (req.busy.length) {
     const now = req.busy[0];
-    return { steps: [], override: `Ahora no puedo: estoy ${D.stepLabel(now)} hasta las ${D.hhmm(now.end)}. Cuando acabe, me dices.` };
+    return { steps: [], override: `Ahora mismo estoy ${D.stepLabel(now).toLowerCase()}. Cuando termine te aviso.` };
   }
   const here = D.PLACES[req.location];
   const question = (out.pregunta || "").trim().slice(0, MAX_MESSAGE_CHARS);

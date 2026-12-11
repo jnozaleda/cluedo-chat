@@ -267,7 +267,7 @@
       const end = stepEndGame();
       const rest = state.busy.steps.slice(state.busy.index + 1);
       ccWhere.textContent = step.kind === "ir" ? "En la carretera" : story.places[state.location]?.name || "";
-      ccStatus.textContent = `${stepLabel(step)} · hasta las ${hhmm(end)}${rest.length ? ` · luego: ${rest.map((s) => lowerFirst(stepLabel(s))).join(", ")}` : ""}`;
+      ccStatus.textContent = stepLabel(step);
       ccBar.hidden = false;
       const pct = step.minutes ? Math.min(100, ((now - state.busy.stepStartGame) / step.minutes) * 100) : 100;
       ccBarFill.style.width = `${pct}%`;
