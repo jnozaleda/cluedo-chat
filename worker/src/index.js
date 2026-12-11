@@ -432,6 +432,12 @@ function safeParse(s) {
   try { return JSON.parse(s); } catch { return s; }
 }
 
+function clampInt(v, min, max, def) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return def;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
 function html(body, status) {
   return new Response(body, {
     status,

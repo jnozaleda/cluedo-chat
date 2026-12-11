@@ -10,7 +10,7 @@ compatibility_flags = ["nodejs_compat"]
 [[d1_databases]]
 binding = "DB"
 database_name = "cluedo-chat-db"
-database_id = "PON_AQUI_EL_ID"
+database_id = "57459d9a-1211-4f51-b713-fd78f942e9db"
 
 # The ANTHROPIC_API_KEY is stored as a secret (not here). See README.
 # After deploy, optionally restrict who can call the worker:
