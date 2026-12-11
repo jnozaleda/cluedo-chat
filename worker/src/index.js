@@ -44,11 +44,33 @@ export default {
       return json({ ok: true, service: "cluedo-chat-proxy", model: MODEL }, 200, cors);
     }
 
-    if (url.pathname !== "/api/chat" && url.pathname !== "/api/detective") {
+    // Panel de uso (privado): visitas/sesiones y partidas resueltas. No guarda mensajes.
+    if (url.pathname === "/api/admin/stats" || url.pathname === "/stats") {
+      if (request.method !== "GET") return json({ error: "Método no permitido" }, 405, cors);
+      if (!env.ADMIN_TOKEN) return json({ error: "Falta configurar ADMIN_TOKEN en el Worker" }, 500, cors);
+      const given = request.headers.get("x-admin-token") || url.searchParams.get("token") || "";
+      if (given !== env.ADMIN_TOKEN) return json({ error: "No autorizado" }, 401, cors);
+      let data;
+      try {
+        data = await readStats(env, url.searchParams.get("days"));
+      } catch (err) {
+        data = { error: "No se pudo leer la base de datos. ¿Has creado D1 y aplicado schema.sql? (" + String(err?.message || err) + ")" };
+      }
+      if (url.pathname === "/stats") {
+        return html(statsPage(data, url.searchParams.get("token") || ""), 200);
+      }
+      return json(data, 200, cors);
+    }
+
+    const postRoutes = ["/api/chat", "/api/detective", "/api/event"];
+    if (postRoutes.includes(url.pathname) && request.method !== "POST") {
+      return json({ error: "Método no permitido" }, 405, cors);
+    }
+    if (request.method === "POST" && !postRoutes.includes(url.pathname)) {
       return json({ error: "No encontrado" }, 404, cors);
     }
-    if (request.method !== "POST") {
-      return json({ error: "Método no permitido" }, 405, cors);
+    if (request.method !== "POST" && url.pathname !== "/" && url.pathname !== "/health" && url.pathname !== "/api/admin/stats" && url.pathname !== "/stats") {
+      return json({ error: "No encontrado" }, 404, cors);
     }
     if (env.ALLOWED_ORIGIN && origin && origin !== env.ALLOWED_ORIGIN) {
       return json({ error: "Origen no permitido" }, 403, cors);
@@ -80,6 +102,20 @@ export default {
       return json({ error: "Caso desconocido" }, 400, cors);
     }
 
+    // Registro de eventos desde la web (abrir página / caso resuelto). Sin contenido.
+    if (url.pathname === "/api/event") {
+      const kind = body?.kind;
+      if (kind !== "open" && kind !== "solve") {
+        return json({ error: "Evento desconocido" }, 400, cors);
+      }
+      const mode = body?.mode === "detective" ? "detective" : body?.mode === "group" ? "group" : null;
+      const meta = {};
+      if (Number.isFinite(body?.clues)) meta.clues = Math.max(0, Math.min(50, Math.round(body.clues)));
+      if (typeof body?.result === "string") meta.result = body.result.slice(0, 30);
+      await logEvent(env, { kind, mode, story: story.id, clientId: body?.clientId, sessionId: body?.sessionId, meta });
+      return json({ ok: true }, 200, cors);
+    }
+
     // --- Modo "Solo con Mora" ---
     if (url.pathname === "/api/detective") {
       const req = readDetectiveRequest(body, story);
@@ -87,6 +123,7 @@ export default {
       const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 1 });
       try {
         const result = await runDetective({ client, model: MODEL, maxTokens: MAX_TOKENS, story, req, cleanReply });
+        await logEvent(env, { kind: "detective", mode: "detective", story: story.id, clientId: body?.clientId, sessionId: body?.sessionId, meta: { clues: Array.isArray(body?.discovered) ? body.discovered.length : 0 } });
         return json(result, 200, cors);
       } catch (error) {
         return json(...upstreamError(error), cors);
@@ -122,10 +159,12 @@ export default {
         return json(...upstreamError(error), cors);
       }
       if (!r.text) {
+        await logEvent(env, { kind: "chat", mode: "group", story: story.id, clientId: body?.clientId, sessionId: body?.sessionId, meta: { to: character, refused: true } });
         return json({ character, text: null, refused: true }, 200, cors);
       }
       const clues = r.clueIds.map((id) => clueInfo(story, id));
       const solved = discovered.has("confesion") || r.clueIds.includes("confesion");
+      await logEvent(env, { kind: "chat", mode: "group", story: story.id, clientId: body?.clientId, sessionId: body?.sessionId, meta: { to: character, clues: clues.length, solved } });
       return json({ character, text: r.text, clues, solved, usage: r.usage }, 200, cors);
     }
 
@@ -164,6 +203,7 @@ export default {
       }),
       { input_tokens: 0, output_tokens: 0 },
     );
+    await logEvent(env, { kind: "chat", mode: "group", story: story.id, clientId: body?.clientId, sessionId: body?.sessionId, meta: { to: GROUP, replies: replies.length, solved } });
     return json({ character: GROUP, group: true, replies, solved, usage }, 200, cors);
   },
 };
@@ -304,4 +344,262 @@ function corsHeaders(origin, env) {
 
 function json(obj, status, headers) {
   return new Response(JSON.stringify(obj), { status, headers });
+}
+
+// --- Registro de uso (sin contenido de mensajes) ---
+
+async function logEvent(env, { kind, mode, story, clientId, sessionId, meta }) {
+  if (!env.DB) return; // si no hay base enlazada, no rompe nada
+  const ts = new Date().toISOString();
+  const c = safeId(clientId);
+  const s = safeId(sessionId);
+  const m = meta && Object.keys(meta).length ? JSON.stringify(meta).slice(0, 500) : null;
+  try {
+    await env.DB.prepare(
+      "INSERT INTO events (ts, kind, mode, story, client_id, session_id, meta) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+    )
+      .bind(ts, kind, mode || null, story || null, c, s, m)
+      .run();
+  } catch (err) {
+    // El registro no debe romper el juego.
+    console.log("logEvent error", String(err));
+  }
+}
+
+function safeId(v) {
+  if (typeof v !== "string") return null;
+  const s = v.trim().slice(0, 80);
+  return /^[a-zA-Z0-9._-]+$/.test(s) ? s : null;
+}
+
+async function readStats(env, daysParam) {
+  if (!env.DB) return { error: "Falta enlazar la base D1 (ver worker/README.md)" };
+  const days = clampInt(daysParam, 1, 90, 30);
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+  const q = (sql) => env.DB.prepare(sql).bind(since);
+
+  const totals = await q(
+    `SELECT
+      COUNT(*) AS events,
+      COUNT(DISTINCT client_id) AS people,
+      COUNT(DISTINCT session_id) AS sessions,
+      SUM(CASE WHEN kind='open' THEN 1 ELSE 0 END) AS opens,
+      SUM(CASE WHEN kind='chat' THEN 1 ELSE 0 END) AS chat_turns,
+      SUM(CASE WHEN kind='detective' THEN 1 ELSE 0 END) AS detective_turns,
+      SUM(CASE WHEN kind IN ('chat','detective') THEN 1 ELSE 0 END) AS user_messages,
+      SUM(CASE WHEN kind='solve' THEN 1 ELSE 0 END) AS solves
+     FROM events WHERE ts >= ?1`,
+  ).first();
+
+  const byDay = (
+    await q(
+      `SELECT substr(ts,1,10) AS day,
+        COUNT(DISTINCT client_id) AS people,
+        COUNT(DISTINCT session_id) AS sessions,
+        SUM(CASE WHEN kind='chat' THEN 1 ELSE 0 END) AS chat_turns,
+        SUM(CASE WHEN kind='detective' THEN 1 ELSE 0 END) AS detective_turns,
+        SUM(CASE WHEN kind IN ('chat','detective') THEN 1 ELSE 0 END) AS user_messages,
+        SUM(CASE WHEN kind='solve' THEN 1 ELSE 0 END) AS solves
+       FROM events WHERE ts >= ?1
+       GROUP BY day ORDER BY day DESC LIMIT 90`,
+    ).all()
+  ).results;
+
+  const byMode = (
+    await q(
+      `SELECT mode,
+        COUNT(DISTINCT session_id) AS sessions,
+        COUNT(DISTINCT client_id) AS people
+       FROM events WHERE ts >= ?1 AND mode IS NOT NULL
+       GROUP BY mode ORDER BY sessions DESC`,
+    ).all()
+  ).results;
+
+  const recent = (
+    await q(
+      `SELECT ts, kind, mode, story, client_id, session_id, meta
+       FROM events WHERE ts >= ?1
+       ORDER BY ts DESC LIMIT 50`,
+    ).all()
+  ).results.map((r) => ({
+    ...r,
+    meta: safeParse(r.meta),
+  }));
+
+  return { ok: true, days, since, totals, byDay, byMode, recent };
+}
+
+function safeParse(s) {
+  if (typeof s !== "string") return s || null;
+  try { return JSON.parse(s); } catch { return s; }
+}
+
+function clampInt(v, min, max, def) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return def;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+function html(body, status) {
+  return new Response(body, {
+    status,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+    },
+  });
+}
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function statsPage(data, token) {
+  const err = data?.error;
+  const t = esc(token);
+  const days = Number(data?.days || 30);
+  const totals = data?.totals || {};
+  const byDay = Array.isArray(data?.byDay) ? data.byDay : [];
+  const byMode = Array.isArray(data?.byMode) ? data.byMode : [];
+  const recent = Array.isArray(data?.recent) ? data.recent : [];
+
+  const cards = [
+    ["Personas (navegadores)", totals.people ?? 0, "Identificador anónimo guardado en el navegador"],
+    ["Sesiones", totals.sessions ?? 0, "Cada vez que alguien empieza/abre una partida"],
+    ["Aperturas", totals.opens ?? 0, "Veces que se abrió el juego"],
+    ["Mensajes de usuario", totals.user_messages ?? 0, "Total de mensajes enviados (grupo + Mora)"],
+    ["Turnos (chat grupo)", totals.chat_turns ?? 0, "Mensajes enviados al grupo"],
+    ["Turnos (Solo con Mora)", totals.detective_turns ?? 0, "Mensajes enviados a Mora"],
+    ["Casos resueltos", totals.solves ?? 0, "Partidas que llegaron al final"],
+  ];
+
+  const dayRows = byDay.map((d) => `
+    <tr>
+      <td>${esc(d.day)}</td>
+      <td>${d.people ?? 0}</td>
+      <td>${d.sessions ?? 0}</td>
+      <td>${d.user_messages ?? ((d.chat_turns ?? 0) + (d.detective_turns ?? 0))}</td>
+      <td>${d.chat_turns ?? 0}</td>
+      <td>${d.detective_turns ?? 0}</td>
+      <td>${d.solves ?? 0}</td>
+    </tr>`).join("");
+
+  const modeRows = byMode.map((m) => `
+    <tr>
+      <td>${esc(m.mode === "detective" ? "Solo con Mora" : m.mode === "group" ? "Chat de grupo" : m.mode)}</td>
+      <td>${m.sessions ?? 0}</td>
+      <td>${m.people ?? 0}</td>
+    </tr>`).join("");
+
+  const recentRows = recent.map((r) => {
+    const meta = r.meta && typeof r.meta === "object" ? JSON.stringify(r.meta) : (r.meta || "");
+    return `
+    <tr>
+      <td class="mono">${esc(String(r.ts || "").replace('T',' ').replace('Z',' UTC'))}</td>
+      <td>${esc(r.kind)}</td>
+      <td>${esc(r.mode || "")}</td>
+      <td class="mono">${esc(shortId(r.session_id))}</td>
+      <td class="mono">${esc(shortId(r.client_id))}</td>
+      <td class="mono muted">${esc(meta)}</td>
+    </tr>`;
+  }).join("");
+
+  return `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>Uso — Cluedo Chat</title>
+  <style>
+    :root { --bg:#f6f3ee; --ink:#1e1d1b; --muted:#6a6661; --line:#e3ddd6; --card:#fff; --accent:#2f5f5a; }
+    *{box-sizing:border-box} body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);line-height:1.45}
+    .wrap{max-width:1180px;margin:0 auto;padding:28px 20px 48px}
+    h1{margin:0 0 6px;font-size:30px;font-weight:600;letter-spacing:-.01em}
+    .sub{margin:0;color:var(--muted);font-size:14px}
+    .top{display:flex;justify-content:space-between;gap:16px;align-items:flex-end;flex-wrap:wrap;margin-bottom:22px}
+    .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    .pill,button,select{font:inherit;font-size:13px;padding:8px 12px;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px}
+    a.pill{text-decoration:none} button{cursor:pointer}
+    .cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0 24px}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 16px 14px}
+    .card .label{font-size:12px;color:var(--muted);margin:0 0 8px}
+    .card .value{font-size:30px;font-weight:600;line-height:1;margin:0 0 8px;color:var(--accent)}
+    .card .note{font-size:11px;color:#8a8681;margin:0}
+    .panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
+    .panel h2{margin:0 0 14px;font-size:15px;font-weight:600}
+    table{width:100%;border-collapse:collapse;font-size:13px}
+    th,td{padding:9px 10px;border-bottom:1px solid #ece8e2;text-align:left;vertical-align:top}
+    th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:600}
+    tr:last-child td{border-bottom:0}
+    .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+    .muted{color:var(--muted)}
+    .empty{color:var(--muted);font-size:14px;padding:10px 0}
+    .error{background:#fff4f2;border:1px solid #f0d5cf;color:#8a3b2e;padding:14px 16px;border-radius:10px;margin:16px 0}
+    .foot{margin-top:18px;font-size:12px;color:var(--muted)}
+    @media (max-width:980px){.cards{grid-template-columns:repeat(3,minmax(0,1fr));}}
+    @media (max-width:640px){.cards{grid-template-columns:repeat(2,minmax(0,1fr));}.wrap{padding:20px 14px 36px}table{font-size:12px}th,td{padding:8px 6px}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>Uso de Cluedo Chat</h1>
+        <p class="sub">Últimos ${days} días · sin contenido de mensajes · actualizado al cargar</p>
+      </div>
+      <div class="controls">
+        <a class="pill" href="/stats?token=${t}&days=7">7 días</a>
+        <a class="pill" href="/stats?token=${t}&days=30">30 días</a>
+        <a class="pill" href="/stats?token=${t}&days=90">90 días</a>
+        <a class="pill" href="/api/admin/stats?token=${t}&days=${days}">Ver JSON</a>
+      </div>
+    </div>
+
+    ${err ? `<div class="error"><strong>No se puede mostrar el panel.</strong> ${esc(err)}</div>` : `
+    <div class="cards">
+      ${cards.map(([label, value, note]) => `
+        <div class="card">
+          <p class="label">${esc(label)}</p>
+          <p class="value">${esc(value)}</p>
+          <p class="note">${esc(note)}</p>
+        </div>`).join("")}
+    </div>
+
+    <div class="panel">
+      <h2>Por día</h2>
+      ${dayRows ? `<div style="overflow:auto"><table>
+        <thead><tr><th>Día (UTC)</th><th>Personas</th><th>Sesiones</th><th>Mensajes usuario</th><th>Turnos grupo</th><th>Turnos Mora</th><th>Resueltos</th></tr></thead>
+        <tbody>${dayRows}</tbody>
+      </table></div>` : `<p class="empty">Aún no hay datos. Aparecerán cuando alguien use el juego (después de desplegar esta versión y aplicar la base de datos).</p>`}
+    </div>
+
+    <div class="panel">
+      <h2>Por modo</h2>
+      ${modeRows ? `<table>
+        <thead><tr><th>Modo</th><th>Sesiones</th><th>Personas</th></tr></thead>
+        <tbody>${modeRows}</tbody>
+      </table>` : `<p class="empty">Sin datos todavía.</p>`}
+    </div>
+
+    <div class="panel">
+      <h2>Actividad reciente</h2>
+      ${recentRows ? `<div style="overflow:auto"><table>
+        <thead><tr><th>Cuándo</th><th>Evento</th><th>Modo</th><th>Sesión</th><th>Persona</th><th>Detalle</th></tr></thead>
+        <tbody>${recentRows}</tbody>
+      </table></div>` : `<p class="empty">Sin actividad reciente.</p>`}
+      <p class="foot">“Persona” = identificador anónimo aleatorio del navegador (no nombre, no correo, no IP). “Sesión” = una partida/visita. No se guarda el texto de los mensajes.</p>
+    </div>`}
+  </div>
+</body>
+</html>`;
+}
+
+function shortId(v) {
+  if (typeof v !== "string" || !v) return "";
+  return v.length > 12 ? v.slice(0, 6) + "…" + v.slice(-4) : v;
 }

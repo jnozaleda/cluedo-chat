@@ -63,6 +63,56 @@
   const AI_STORAGE_KEY = "cluedo-chat-ai";
   const AI_TIMEOUT_MS = 30000;
   const CONFIG = window.CLUEDO_CONFIG || {};
+  const CLIENT_ID_KEY = "cluedo-chat-client-id";
+  const SESSION_ID_KEY = "cluedo-chat-session-v2";
+
+  function randomId() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return "r" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+  }
+  function getClientId() {
+    try {
+      let id = localStorage.getItem(CLIENT_ID_KEY);
+      if (!id) { id = randomId(); localStorage.setItem(CLIENT_ID_KEY, id); }
+      return id;
+    } catch { return randomId(); }
+  }
+  function getSessionId() {
+    try {
+      let id = sessionStorage.getItem(SESSION_ID_KEY);
+      if (!id) { id = randomId(); sessionStorage.setItem(SESSION_ID_KEY, id); }
+      return id;
+    } catch { return randomId(); }
+  }
+  const clientId = getClientId();
+  const sessionId = getSessionId();
+
+  function trackEvent(kind, meta) {
+    try {
+      const aiCfg = (typeof ai !== "undefined" && ai) ? ai : {};
+      const endpoint = aiCfg.endpoint || CONFIG.aiEndpoint || "";
+      if (!endpoint || !/^https?:\/\//.test(endpoint)) return;
+      const payload = JSON.stringify({
+        story: story.id,
+        kind,
+        mode: "group",
+        clientId,
+        sessionId,
+        clues: (typeof state !== "undefined" && state && state.clues) ? state.clues.length : 0,
+        ...(meta || {})
+      });
+      const headers = { "content-type": "application/json" };
+      if (aiCfg.password) headers["x-access-password"] = aiCfg.password;
+      fetch(endpoint.replace(/\/api\/chat\/?$/, "/api/event"), {
+        method: "POST",
+        headers,
+        body: payload,
+        keepalive: true
+      }).catch(() => {});
+    } catch {
+      // nunca romper el juego por analítica
+    }
+  }
 
   let state = loadState();
   let timers = [];
@@ -689,7 +739,9 @@
           character: targetId,
           discovered: state.clues.map((c) => c.id),
           question,
-          transcript
+          transcript,
+          clientId,
+          sessionId
         })
       });
       data = await res.json().catch(() => ({}));
@@ -752,6 +804,10 @@
 
     aiBusy = false;
     showTyping(null);
+
+    if (!failed && solved && !state.finished) {
+      trackEvent("solve", { result: "solved" });
+    }
 
     if (failed) {
       // Si falla, quitamos tu mensaje del chat y lo devolvemos a la caja.
@@ -1047,4 +1103,5 @@
   );
 
   hydrate();
+  trackEvent("open");
 })();

@@ -83,8 +83,51 @@ curl https://TU-WORKER.workers.dev/health
 
 Debe responder `{"ok":true,...}`. También puedes usar el botón **Probar conexión** del diálogo IA.
 
+## Panel de uso (ver si la gente lo usa)
+
+El Worker puede guardar un registro **anónimo** de uso (aperturas, sesiones, turnos, casos resueltos). No guarda el texto de los mensajes, ni nombres, ni correos, ni IP.
+
+1. Crea la base de datos (una sola vez) y copia el `database_id` que te devuelva:
+
+```bash
+npx wrangler d1 create cluedo-chat-db
+```
+
+2. Abre `worker/wrangler.toml` y pega ese `database_id` en `database_id = "..."`.
+
+3. Aplica el esquema (crea la tabla):
+
+```bash
+npx wrangler d1 execute cluedo-chat-db --remote --file=./schema.sql
+```
+
+4. Crea un token privado para ver el panel (elige una frase larga y guárdala):
+
+```bash
+npx wrangler secret put ADMIN_TOKEN
+```
+
+5. Vuelve a desplegar:
+
+```bash
+npx wrangler deploy
+```
+
+6. Abre el panel (cambia TU-WORKER y TU_TOKEN):
+
+`https://TU-WORKER.workers.dev/stats?token=TU_TOKEN`
+
+También hay versión JSON: `https://TU-WORKER.workers.dev/api/admin/stats?token=TU_TOKEN&days=30`.
+
+Qué cuenta:
+- **Persona** = identificador anónimo aleatorio guardado en el navegador (localStorage).
+- **Sesión** = una visita/partida (sessionStorage).
+- **Turnos** = mensajes enviados al chat de grupo o a Mora.
+- **Resueltos** = partidas que llegaron al final.
+
 ## Seguridad y coste
 
 - La clave solo existe en Cloudflare, como secreto. Puedes cambiarla cuando quieras repitiendo el paso 3.
 - Quien juegue gasta tu crédito, a precio de Haiku y con preguntas de 500 caracteres como máximo. Sin contraseña, cualquiera con el enlace puede jugar: pon un límite de gasto en la consola de Anthropic. Si quieres cerrarlo, pon contraseña con el paso 4.
 - Cada respuesta devuelve `usage` (tokens usados), por si quieres vigilar el gasto.
+- El panel `/stats` está protegido por `ADMIN_TOKEN`. No lo compartas.

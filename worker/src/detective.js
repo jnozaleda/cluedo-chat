@@ -127,7 +127,9 @@ export async function runDetective({ client, model, maxTokens, story, req, clean
       });
     }
   }
-  if (steps.length) text = `${withoutTimes(text)} ${timingText(steps, req.clock)}`;
+  // Sin horas ni tiempos en la confirmación (decisión de diseño): si Claude
+  // los dice igualmente, se quitan.
+  if (steps.length) text = withoutTimes(text);
   return { text, steps, usage };
 }
 
@@ -152,7 +154,7 @@ function planSteps(out, req) {
   if (!wantsGo && !tasks.length) return { steps: [] };
   if (req.busy.length) {
     const now = req.busy[0];
-    return { steps: [], override: `Ahora no puedo: estoy ${D.stepLabel(now)} hasta las ${D.hhmm(now.end)}. Cuando acabe, me dices.` };
+    return { steps: [], override: `Ahora mismo estoy ${D.stepLabel(now)}. Cuando termine te aviso.` };
   }
 
   if (wantsGo) {
@@ -218,19 +220,6 @@ export function withoutTimes(text) {
     return true;
   });
   return kept.join(" ").trim() || "Voy.";
-}
-
-/** "Llego a las 10:35." / "Acabo hacia las 10:50." (la hora la pone el juego, no Claude). */
-function timingText(steps, clock) {
-  let t = clock;
-  let arrive = null;
-  steps.forEach((s, i) => {
-    t += s.minutes;
-    if (i === 0 && s.kind === "ir") arrive = t;
-  });
-  if (arrive !== null && steps.length === 1) return `Llego a las ${D.hhmm(arrive)}.`;
-  if (arrive !== null) return `Llego a las ${D.hhmm(arrive)} y acabo hacia las ${D.hhmm(t)}.`;
-  return `Acabo hacia las ${D.hhmm(t)}.`;
 }
 
 function arrivalText(place, discovered, followUp) {

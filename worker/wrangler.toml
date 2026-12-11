@@ -3,6 +3,15 @@ main = "src/index.js"
 compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
 
+# Registro de uso (conteo de visitas/sesiones). No guarda mensajes ni datos personales.
+# 1) Crea la base una vez:  npx wrangler d1 create cluedo-chat-db
+# 2) Copia el database_id que te devuelva en la línea de abajo.
+# 3) Aplica el esquema:     npx wrangler d1 execute cluedo-chat-db --remote --file=./schema.sql
+[[d1_databases]]
+binding = "DB"
+database_name = "cluedo-chat-db"
+database_id = "57459d9a-1211-4f51-b713-fd78f942e9db"
+
 # The ANTHROPIC_API_KEY is stored as a secret (not here). See README.
 # After deploy, optionally restrict who can call the worker:
 #   npx wrangler secret put ACCESS_PASSWORD
