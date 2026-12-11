@@ -386,6 +386,7 @@ async function readStats(env, daysParam) {
       SUM(CASE WHEN kind='open' THEN 1 ELSE 0 END) AS opens,
       SUM(CASE WHEN kind='chat' THEN 1 ELSE 0 END) AS chat_turns,
       SUM(CASE WHEN kind='detective' THEN 1 ELSE 0 END) AS detective_turns,
+      SUM(CASE WHEN kind IN ('chat','detective') THEN 1 ELSE 0 END) AS user_messages,
       SUM(CASE WHEN kind='solve' THEN 1 ELSE 0 END) AS solves
      FROM events WHERE ts >= ?1`,
   ).first();
@@ -397,6 +398,7 @@ async function readStats(env, daysParam) {
         COUNT(DISTINCT session_id) AS sessions,
         SUM(CASE WHEN kind='chat' THEN 1 ELSE 0 END) AS chat_turns,
         SUM(CASE WHEN kind='detective' THEN 1 ELSE 0 END) AS detective_turns,
+        SUM(CASE WHEN kind IN ('chat','detective') THEN 1 ELSE 0 END) AS user_messages,
         SUM(CASE WHEN kind='solve' THEN 1 ELSE 0 END) AS solves
        FROM events WHERE ts >= ?1
        GROUP BY day ORDER BY day DESC LIMIT 90`,
@@ -469,6 +471,7 @@ function statsPage(data, token) {
     ["Personas (navegadores)", totals.people ?? 0, "Identificador anónimo guardado en el navegador"],
     ["Sesiones", totals.sessions ?? 0, "Cada vez que alguien empieza/abre una partida"],
     ["Aperturas", totals.opens ?? 0, "Veces que se abrió el juego"],
+    ["Mensajes de usuario", totals.user_messages ?? 0, "Total de mensajes enviados (grupo + Mora)"],
     ["Turnos (chat grupo)", totals.chat_turns ?? 0, "Mensajes enviados al grupo"],
     ["Turnos (Solo con Mora)", totals.detective_turns ?? 0, "Mensajes enviados a Mora"],
     ["Casos resueltos", totals.solves ?? 0, "Partidas que llegaron al final"],
@@ -479,6 +482,7 @@ function statsPage(data, token) {
       <td>${esc(d.day)}</td>
       <td>${d.people ?? 0}</td>
       <td>${d.sessions ?? 0}</td>
+      <td>${d.user_messages ?? ((d.chat_turns ?? 0) + (d.detective_turns ?? 0))}</td>
       <td>${d.chat_turns ?? 0}</td>
       <td>${d.detective_turns ?? 0}</td>
       <td>${d.solves ?? 0}</td>
@@ -521,7 +525,7 @@ function statsPage(data, token) {
     .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
     .pill,button,select{font:inherit;font-size:13px;padding:8px 12px;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px}
     a.pill{text-decoration:none} button{cursor:pointer}
-    .cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin:18px 0 24px}
+    .cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0 24px}
     .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 16px 14px}
     .card .label{font-size:12px;color:var(--muted);margin:0 0 8px}
     .card .value{font-size:30px;font-weight:600;line-height:1;margin:0 0 8px;color:var(--accent)}
@@ -569,7 +573,7 @@ function statsPage(data, token) {
     <div class="panel">
       <h2>Por día</h2>
       ${dayRows ? `<div style="overflow:auto"><table>
-        <thead><tr><th>Día (UTC)</th><th>Personas</th><th>Sesiones</th><th>Turnos grupo</th><th>Turnos Mora</th><th>Resueltos</th></tr></thead>
+        <thead><tr><th>Día (UTC)</th><th>Personas</th><th>Sesiones</th><th>Mensajes usuario</th><th>Turnos grupo</th><th>Turnos Mora</th><th>Resueltos</th></tr></thead>
         <tbody>${dayRows}</tbody>
       </table></div>` : `<p class="empty">Aún no hay datos. Aparecerán cuando alguien use el juego (después de desplegar esta versión y aplicar la base de datos).</p>`}
     </div>
