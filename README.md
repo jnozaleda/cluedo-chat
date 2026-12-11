@@ -80,6 +80,9 @@ Una conversación entre tú y el detective. **Tú diriges; Mora es tus piernas.*
 - **Límite:** a las 20:00 (hora del caso) el juez archiva el caso. Empiezas a las 08:00 en comisaría.
 - **Ritmo ⏱:** cuánto dura la espera de verdad. Realista: 1 h del caso = 1 h real. Normal: 6 min. Rápido: 1 min. Sin esperas: al momento.
 - Si cierras la página, el tiempo sigue corriendo: al volver, te encuentras lo que Mora ha hecho mientras tanto.
+- **Volver atrás:** toca uno de tus mensajes y pulsa «↩ Volver aquí». La partida vuelve a como estaba justo antes (hora, lugar, pistas, lo que hacía Mora) y tu mensaje vuelve a la caja para escribirlo de otra forma. También sirve después de perder por tiempo. Al exportar el chat se ve cuántas veces has vuelto atrás.
+- Mora **solo se mueve si se lo ordenas**: para ir a un sitio tiene que citar las palabras de tu orden («ve a…», «sí», «dale»), y el Worker comprueba que están en tu mensaje. Si no, te ofrece ir y espera.
+- Las horas («llego a las 10:35») las calcula el Worker, no Claude, para que siempre cuadren.
 - Lugares: comisaría (informe del forense), El Faro (Hugo, cámara del pasillo, puerta de servicio), casa de Lucía y casa de Carmen.
 
 Cómo funciona por dentro:

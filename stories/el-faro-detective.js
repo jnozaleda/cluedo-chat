@@ -55,7 +55,7 @@ window.DETECTIVE_STORY = {
         "Me fastidia: alguien mintió y esta noche duerme tranquilo."
       ],
       title: "Caso archivado",
-      text: "Se acabó el tiempo. Reinicia y prueba otra ruta: cada viaje cuenta."
+      text: "Se acabó el tiempo. Toca uno de tus mensajes para volver atrás, o reinicia y prueba otra ruta: cada viaje cuenta."
     }
   },
 

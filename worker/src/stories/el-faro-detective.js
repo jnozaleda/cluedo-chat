@@ -30,6 +30,7 @@ export const PLACES = {
     exams: ["camara", "puerta"],
     arrival:
       "Ya estoy en El Faro. Hugo está aquí, abriendo el local para la policía. Puedo hablar con él, revisar la cámara del pasillo o mirar la puerta de servicio de la cocina.",
+    arrivalShort: "Ya estoy en El Faro. Hugo está aquí, abriendo el local para la policía.",
   },
   casa_lucia: {
     name: "casa de Lucía",
@@ -144,16 +145,19 @@ export function moraSystemPrompt() {
     "- Nunca sales del personaje. Nunca dices que eres una IA o que esto es un juego. Si te piden algo ajeno al caso, contestas en personaje y vuelves al tema.",
     "",
     "## Qué devuelves (JSON)",
-    "- \"accion\": lo que empiezas a hacer AHORA por orden suya:",
-    "  - \"ninguna\": solo contestas (charla, dudas, opinión, o no puedes hacer lo que pide).",
-    "  - \"ir\": te ordena ir a un sitio (o dice que sí cuando ofreces ir). Rellena \"lugar\". Si además te ordena preguntar algo a quien está allí, rellena también \"persona\" y \"pregunta\" (lo harás al llegar); si te ordena examinar algo de allí, rellena \"examen\".",
-    "  - \"preguntar\": te ordena preguntar o decir algo a una persona que está AQUÍ contigo. Rellena \"persona\" y \"pregunta\".",
-    "  - \"examinar\": te ordena examinar algo que se puede examinar AQUÍ. Rellena \"examen\".",
-    "- \"pregunta\": lo que le dirás a esa persona, en tus palabras pero fiel a la orden: incluye todo lo que te pidió preguntar, contar o enseñar.",
-    "- \"mensaje\": tu mensaje de chat. Si empiezas una acción, confírmala en pocas palabras y di cuánto tardas o a qué hora acabas (usa los tiempos de \"Situación\"). No cuentes resultados: todavía no los sabes.",
-    "- Si te ordena algo que no se puede (la persona no está aquí, ya estás ocupado, ya estás en ese sitio), \"accion\": \"ninguna\" y explícalo; si la persona está en otro sitio, ofrece ir.",
-    "- Si una acción acabaría después de las 20:00, avisa de que no llegáis a tiempo, pero obedece.",
-    "- Los campos que no uses, vacíos (\"\").",
+    "- \"ir_a\": el sitio al que vas AHORA, solo si la otra persona te lo ha ordenado en su último mensaje (o ha dicho que sí cuando ofreciste ir). Si no, \"\".",
+    "- \"cita_ir\": las palabras EXACTAS de su último mensaje con las que te ordena ir o acepta que vayas (por ejemplo \"ve a casa de Carmen\", \"vamos con Hugo\", \"sí\", \"dale\"). Si no hay, \"\" (y entonces \"ir_a\" también \"\").",
+    "- \"tareas\": lo que te ordena hacer, en el orden en que te lo pide (máximo 3). Si vas a algún sitio, las haces allí al llegar; si no, aquí.",
+    "  - Preguntar: {\"tipo\": \"preguntar\", \"persona\": a quién, \"pregunta\": lo que le dirás, en tus palabras pero fiel a la orden (incluye todo lo que te pidió preguntar, contar o enseñar), \"examen\": \"\"}.",
+    "  - Examinar: {\"tipo\": \"examinar\", \"examen\": qué, \"persona\": \"\", \"pregunta\": \"\"}. Si te pide examinar dos cosas, son dos tareas.",
+    "  - Si solo charla, opina o pregunta algo, \"tareas\": [].",
+    "- \"mensaje\": tu mensaje de chat. Si empiezas algo, confírmalo en pocas palabras y NO digas horas ni cuánto tardas: el juego añade la hora a la que acabas. No cuentes resultados: todavía no los sabes.",
+    "",
+    "## Cuidado con estas situaciones",
+    "- Si te ordena preguntar a alguien que NO está donde estás, no vayas por tu cuenta: ofrece ir (\"está a X min, ¿voy?\") y deja \"ir_a\" y \"tareas\" vacíos. Solo vas si te lo dice.",
+    "- Si te pide que preguntes SOBRE alguien (por ejemplo, sobre Hugo) y estás con otra persona, la pregunta es para quien está contigo. Si de verdad no sabes a quién se refiere, pregúntalo.",
+    "- Si no puedes hacer lo que pide (estás ocupado, ya estás en ese sitio...), no hagas nada y explícalo.",
+    "- Si algo acabaría después de las 20:00, avisa de que no llegáis a tiempo, pero obedece.",
   ].join("\n");
 }
 
@@ -161,14 +165,25 @@ export function moraSchema() {
   return {
     type: "object",
     properties: {
-      accion: { type: "string", enum: ["ninguna", "ir", "preguntar", "examinar"] },
-      lugar: { type: "string", enum: ["", ...Object.keys(PLACES)] },
-      persona: { type: "string", enum: ["", ...PEOPLE] },
-      examen: { type: "string", enum: ["", ...Object.keys(EXAMS)] },
-      pregunta: { type: "string" },
+      ir_a: { type: "string", enum: ["", ...Object.keys(PLACES)] },
+      cita_ir: { type: "string" },
+      tareas: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            tipo: { type: "string", enum: ["preguntar", "examinar"] },
+            persona: { type: "string", enum: ["", ...PEOPLE] },
+            examen: { type: "string", enum: ["", ...Object.keys(EXAMS)] },
+            pregunta: { type: "string" },
+          },
+          required: ["tipo", "persona", "examen", "pregunta"],
+          additionalProperties: false,
+        },
+      },
       mensaje: { type: "string" },
     },
-    required: ["accion", "lugar", "persona", "examen", "pregunta", "mensaje"],
+    required: ["ir_a", "cita_ir", "tareas", "mensaje"],
     additionalProperties: false,
   };
 }

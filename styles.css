@@ -1772,3 +1772,30 @@ a.case-item {
     display: none;
   }
 }
+
+/* Volver atrás (modo Solo con Mora): toca tu mensaje y aparece el botón */
+.message.can-rewind {
+  cursor: pointer;
+}
+.rewind-btn {
+  display: none;
+  align-self: center;
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: var(--shadow);
+}
+.message.show-rewind .rewind-btn {
+  display: inline-block;
+}
+.message.show-rewind .bubble {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+

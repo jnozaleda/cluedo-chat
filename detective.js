@@ -81,7 +81,8 @@
       pace: "normal",
       finished: null, // "solved" | "timeout"
       endingIndex: 0,
-      endingDone: false
+      endingDone: false,
+      rewinds: 0 // veces que has vuelto atrás
     };
   }
 
@@ -274,7 +275,7 @@
     });
   }
 
-  function renderMessage(entry) {
+  function renderMessage(entry, index) {
     if (entry.clue && !showHints) return;
     if (entry.type === "system") {
       const sys = document.createElement("div");
@@ -289,6 +290,7 @@
     const row = document.createElement("div");
     row.className = `message ${mine ? "mine" : "theirs"}${continued ? " cont" : ""}`;
     row.dataset.from = entry.from;
+    row.dataset.index = index;
     if (!mine) {
       const av = document.createElement("div");
       av.className = "msg-avatar";
@@ -312,19 +314,29 @@
     time.textContent = hhmm(entry.ts);
     bubble.appendChild(time);
     row.appendChild(bubble);
+    if (mine && entry.snap) {
+      // Tocando tu mensaje aparece este botón: vuelve la partida a ese momento.
+      const back = document.createElement("button");
+      back.type = "button";
+      back.className = "rewind-btn";
+      back.textContent = "↩ Volver aquí";
+      back.title = "Volver a antes de este mensaje";
+      row.appendChild(back);
+      row.classList.add("can-rewind");
+    }
     messagesEl.appendChild(row);
   }
 
   function renderHistory() {
     messagesEl.innerHTML = "";
-    state.history.forEach(renderMessage);
+    state.history.forEach((entry, i) => renderMessage(entry, i));
     scrollToBottom(false);
   }
 
   function pushMessage(entry) {
     state.history.push(entry);
     saveState();
-    renderMessage(entry);
+    renderMessage(entry, state.history.length - 1);
     if (entry.clue && !showHints) return;
     if (entry.text) casePreview.textContent = (entry.from === "mora" ? `Mora: ${entry.text}` : entry.text).slice(0, 72);
     if (entry.from === "mora" && document.hidden) {
@@ -452,8 +464,9 @@
     const myRun = runId;
     setAskError("");
     const transcript = transcriptForAi();
+    const snap = snapshot(); // cómo estaba todo justo antes de este mensaje
     if (!currentStep()) state.clock = Math.min(state.clock + 1, story.deadline); // escribir lleva un minuto
-    pushMessage({ from: "yo", text, ts: gameNow() });
+    pushMessage({ from: "yo", text, ts: gameNow(), snap });
     askInput.value = "";
     aiBusy = true;
     renderComposer();
@@ -653,6 +666,73 @@
     renderClock();
   }
 
+  // ---------------------------------------------------------------------
+  // Volver atrás: cada mensaje tuyo guarda cómo estaba la partida justo
+  // antes (hora, lugar, pistas, lo que hacía Mora...). Al volver a él se
+  // borra lo que pasó después y tu mensaje vuelve a la caja para cambiarlo.
+  // ---------------------------------------------------------------------
+  function snapshot() {
+    const b = state.busy;
+    return JSON.parse(JSON.stringify({
+      clock: state.clock,
+      location: state.location,
+      clues: state.clues,
+      interviews: state.interviews,
+      hintLevels: state.hintLevels,
+      // Si Mora estaba a mitad de algo, guardamos cuánto llevaba (en minutos del caso).
+      busy: b ? { steps: b.steps, index: b.index, stepStartGame: b.stepStartGame, elapsed: gameNow() - b.stepStartGame } : null
+    }));
+  }
+
+  function rewindTo(index) {
+    const entry = state.history[index];
+    if (!entry || !entry.snap) return;
+    if (!window.confirm("¿Volver a antes de este mensaje? Se borrará lo que pasó después y podrás escribirlo de otra forma.")) return;
+    timers.forEach(clearTimeout);
+    timers = [];
+    runId += 1; // lo que estuviera en camino (respuestas, mensajes) se ignora
+    aiBusy = false;
+    talking = false;
+    const s = entry.snap;
+    state.history = state.history.slice(0, index);
+    state.clock = s.clock;
+    state.location = s.location;
+    state.clues = s.clues || [];
+    state.interviews = s.interviews || {};
+    state.hintLevels = s.hintLevels || {};
+    state.busy = s.busy
+      ? { steps: s.busy.steps, index: s.busy.index, stepStartGame: s.busy.stepStartGame, stepStartReal: Date.now() - s.busy.elapsed * msPerMin() }
+      : null;
+    state.finished = null;
+    state.endingIndex = 0;
+    state.endingDone = false;
+    state.rewinds = (state.rewinds || 0) + 1;
+    saveState();
+    showTyping(false);
+    setAskError("");
+    renderHistory();
+    renderClues();
+    renderPlaces();
+    renderClock();
+    renderComposer();
+    const last = state.history[state.history.length - 1];
+    casePreview.textContent = last && last.text ? (last.from === "mora" ? `Mora: ${last.text}` : last.text).slice(0, 72) : "Mora espera tus órdenes…";
+    askInput.value = entry.text;
+    askInput.focus();
+  }
+
+  messagesEl.addEventListener("click", (e) => {
+    const back = e.target.closest(".rewind-btn");
+    if (back) {
+      rewindTo(Number(back.closest(".message").dataset.index));
+      return;
+    }
+    const row = e.target.closest(".message.can-rewind");
+    if (window.getSelection && String(window.getSelection())) return; // estaba seleccionando texto
+    messagesEl.querySelectorAll(".message.show-rewind").forEach((r) => r !== row && r.classList.remove("show-rewind"));
+    if (row) row.classList.toggle("show-rewind");
+  });
+
   function restart() {
     timers.forEach(clearTimeout);
     timers = [];
@@ -752,6 +832,7 @@
       `Hora del caso: ${hhmm(gameNow())} · Mora en: ${story.places[state.location]?.name || "?"}${currentStep() ? ` (${lowerFirst(stepLabel(currentStep()))})` : ""}`,
       `Pistas descubiertas (${state.clues.length}): ${state.clues.map((c) => c.text).join(" | ") || "ninguna"}`,
       `Pistas 💡 pedidas: ${state.history.filter((e) => e.hint).length}`,
+      `Veces que has vuelto atrás: ${state.rewinds || 0}`,
       "",
       "— Conversación —"
     ];

@@ -111,6 +111,7 @@ export async function runDetective({ client, model, maxTokens, story, req, clean
       steps.push({ kind: "examinar", exam: s.exam, minutes: exam.minutes, deliver: [exam.text], clues });
     } else if (s.kind === "preguntar") {
       const r = await askPerson({ client, model, maxTokens, story, person: s.person, question: s.question, discovered, history: req.interviews[s.person], cleanReply });
+      req.interviews[s.person] = [...req.interviews[s.person], { q: s.question, a: r.text || "(no contesta)" }];
       addUsage(r.usage);
       r.clueIds.forEach((id) => discovered.add(id));
       const name = D.personName(s.person);
@@ -126,67 +127,117 @@ export async function runDetective({ client, model, maxTokens, story, req, clean
       });
     }
   }
+  if (steps.length) text = `${withoutTimes(text)} ${timingText(steps, req.clock)}`;
   return { text, steps, usage };
 }
 
-/** Valida lo que Mora quiere hacer. Devuelve { steps, override }. */
+const MAX_TASKS = 3;
+const norm = (t) =>
+  String(t || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9ñ ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/**
+ * Valida lo que Mora quiere hacer. Devuelve { steps, override }.
+ * Regla clave: Mora solo se mueve si en tu mensaje hay una orden de ir
+ * (Mora tiene que citarla y comprobamos que la cita está en tu mensaje).
+ */
 function planSteps(out, req) {
-  const action = out.accion || "ninguna";
-  if (action === "ninguna") return { steps: [] };
+  const wantsGo = !!(out.ir_a && D.PLACES[out.ir_a] && out.ir_a !== req.location);
+  const tasks = (Array.isArray(out.tareas) ? out.tareas : []).slice(0, MAX_TASKS);
+  if (!wantsGo && !tasks.length) return { steps: [] };
   if (req.busy.length) {
     const now = req.busy[0];
     return { steps: [], override: `Ahora no puedo: estoy ${D.stepLabel(now)} hasta las ${D.hhmm(now.end)}. Cuando acabe, me dices.` };
   }
-  const here = D.PLACES[req.location];
-  const question = (out.pregunta || "").trim().slice(0, MAX_MESSAGE_CHARS);
 
-  const personStep = (place) => {
-    if (!out.persona) return null;
-    if (!D.PLACES[place].people.includes(out.persona) || !question) return null;
-    return { kind: "preguntar", person: out.persona, question };
-  };
-  const examStep = (place) => (out.examen && D.PLACES[place].exams.includes(out.examen) ? { kind: "examinar", exam: out.examen } : null);
-
-  if (action === "ir") {
-    if (!D.PLACES[out.lugar]) return { steps: [], override: "¿A dónde voy exactamente?" };
-    const extra = [personStep(out.lugar), examStep(out.lugar)].filter(Boolean);
-    if (out.lugar === req.location) {
-      if (extra.length) return { steps: extra };
-      return { steps: [], override: `Ya estoy en ${here.name}. ¿Qué hago?` };
+  if (wantsGo) {
+    const quote = norm(out.cita_ir);
+    if (!quote || !norm(req.message).includes(quote)) {
+      // No le has dicho que vaya: lo ofrece y espera tu respuesta.
+      const place = D.PLACES[out.ir_a];
+      const mins = D.duration(D.travelMinutes(req.location, out.ir_a));
+      const who = tasks.find((t) => t.tipo === "preguntar" && place.people.includes(t.persona));
+      return {
+        steps: [],
+        override: who
+          ? `Para eso tengo que ir a ver a ${D.personName(who.persona)}, que está en ${place.name}, a ${mins} en coche. ¿Voy?`
+          : `¿Quieres que vaya a ${place.name}? Está a ${mins} en coche.`,
+      };
     }
-    return { steps: [{ kind: "ir", place: out.lugar }, ...extra] };
   }
 
-  if (action === "preguntar") {
-    if (!D.PEOPLE.includes(out.persona)) return { steps: [], override: "¿A quién se lo pregunto?" };
-    const name = D.personName(out.persona);
-    if (!here.people.includes(out.persona)) {
-      const where = D.whereIs(out.persona);
-      const mins = D.travelMinutes(req.location, where);
-      return { steps: [], override: `${name} no está aquí: está en ${D.PLACES[where].name}, a ${D.duration(mins)} en coche. ¿Voy?` };
+  const dest = wantsGo ? out.ir_a : req.location;
+  const here = D.PLACES[dest];
+  const valid = [];
+  let problem = null;
+  for (const t of tasks) {
+    if (t.tipo === "preguntar") {
+      const question = (t.pregunta || "").trim().slice(0, MAX_MESSAGE_CHARS);
+      if (!D.PEOPLE.includes(t.persona)) {
+        problem ??= "¿A quién se lo pregunto?";
+      } else if (!here.people.includes(t.persona)) {
+        const where = D.whereIs(t.persona);
+        problem ??= `${D.personName(t.persona)} no está aquí: está en ${D.PLACES[where].name}, a ${D.duration(D.travelMinutes(req.location, where))} en coche. ¿Voy?`;
+      } else if (!question) {
+        problem ??= `¿Qué le pregunto a ${D.personName(t.persona)}?`;
+      } else {
+        valid.push({ kind: "preguntar", person: t.persona, question });
+      }
+    } else if (t.tipo === "examinar") {
+      if (!D.EXAMS[t.examen]) {
+        problem ??= "¿Qué quieres que examine?";
+      } else if (!here.exams.includes(t.examen)) {
+        const where = Object.keys(D.PLACES).find((id) => D.PLACES[id].exams.includes(t.examen));
+        problem ??= `Eso está en ${D.PLACES[where].name}, a ${D.duration(D.travelMinutes(req.location, where))} en coche. ¿Voy?`;
+      } else {
+        valid.push({ kind: "examinar", exam: t.examen });
+      }
     }
-    if (!question) return { steps: [], override: `¿Qué le pregunto a ${name}?` };
-    return { steps: [{ kind: "preguntar", person: out.persona, question }] };
   }
+  if (!wantsGo && !valid.length) return { steps: [], override: problem || undefined };
+  return { steps: [...(wantsGo ? [{ kind: "ir", place: dest }] : []), ...valid] };
+}
 
-  if (action === "examinar") {
-    const exam = D.EXAMS[out.examen];
-    if (!exam) return { steps: [], override: "¿Qué quieres que examine?" };
-    if (!here.exams.includes(out.examen)) {
-      const where = Object.keys(D.PLACES).find((id) => D.PLACES[id].exams.includes(out.examen));
-      const mins = D.travelMinutes(req.location, where);
-      return { steps: [], override: `Eso está en ${D.PLACES[where].name}, a ${D.duration(mins)} en coche. ¿Voy?` };
-    }
-    return { steps: [{ kind: "examinar", exam: out.examen }] };
-  }
-  return { steps: [] };
+/**
+ * Quita las frases en las que Mora habla de SU tiempo ("Llego a las 9:32",
+ * "Tardo 30 min"), porque esa hora la pone el juego. Las horas del caso
+ * ("¿dónde estabas a las 22:10?") se quedan.
+ */
+export function withoutTimes(text) {
+  const time = /\b\d{1,2}[:.]\d{2}\b/;
+  const span = /\b\d+\s*(min|minutos|h|hora|horas)\b|\bmedia hora\b|\buna hora\b/i;
+  const mine = /\b(llego|llegaré|llegaria|llegaría|acabo|acabaré|termino|terminaré|estaré|estare|tardo|tardaré|vuelvo|salgo)\b/i;
+  const kept = text.split(/(?<=[.!?…])\s+/).filter((sentence) => {
+    if (mine.test(sentence) && (time.test(sentence) || span.test(sentence))) return false;
+    if (span.test(sentence) && sentence.split(/\s+/).length <= 5) return false; // "Unos 10 min."
+    return true;
+  });
+  return kept.join(" ").trim() || "Voy.";
+}
+
+/** "Llego a las 10:35." / "Acabo hacia las 10:50." (la hora la pone el juego, no Claude). */
+function timingText(steps, clock) {
+  let t = clock;
+  let arrive = null;
+  steps.forEach((s, i) => {
+    t += s.minutes;
+    if (i === 0 && s.kind === "ir") arrive = t;
+  });
+  if (arrive !== null && steps.length === 1) return `Llego a las ${D.hhmm(arrive)}.`;
+  if (arrive !== null) return `Llego a las ${D.hhmm(arrive)} y acabo hacia las ${D.hhmm(t)}.`;
+  return `Acabo hacia las ${D.hhmm(t)}.`;
 }
 
 function arrivalText(place, discovered, followUp) {
   const p = D.PLACES[place];
   let t = p.arrival;
   if (place === "comisaria" && !discovered.has("forense")) t += " El informe del forense sigue en mi mesa.";
-  if (followUp) return `${t} Voy con lo que me has pedido.`;
+  if (followUp) return `${p.arrivalShort || t} Voy con lo que me has pedido.`;
   return `${t} ${p.people.length && !p.exams.length ? "¿Qué le pregunto?" : "¿Qué hago?"}`;
 }
 
